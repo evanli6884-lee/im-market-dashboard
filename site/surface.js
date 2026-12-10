@@ -1,8 +1,7 @@
 "use strict";
 
 const moSurface = (() => {
-  const colors = {today: "#d3a5ff", prior: "#9aaabf", forward: "#77cee9",
-    call: "#ee8390", put: "#64cba9", grid: "#293a50", muted: "#a6b4c7"};
+  const color = deskTheme.color;
   const section = document.getElementById("mo-surface");
   const cards = document.getElementById("mo-surface-cards");
   const template = document.getElementById("mo-surface-template");
@@ -29,8 +28,8 @@ const moSurface = (() => {
       Math.abs(row.strike - strike) < Math.abs(points[best].strike - strike) ? i : best, 0);
   }
 
-  function labelAt(ctx, text, x, y, align = "left", color = colors.muted) {
-    ctx.fillStyle = color;
+  function labelAt(ctx, text, x, y, align = "left", ink = color("dim")) {
+    ctx.fillStyle = ink;
     ctx.textAlign = align;
     ctx.fillText(text, x, y);
     ctx.textAlign = "left";
@@ -96,7 +95,7 @@ const moSurface = (() => {
     for (let i = 0; i < 4; i += 1) {
       const value = low - pad + (high - low + 2 * pad) * i / 3;
       const py = y(value);
-      line(ctx, xLeft, py, xRight, py, colors.grid);
+      line(ctx, xLeft, py, xRight, py, color("grid-line"));
       labelAt(ctx, fixed(value, 1) + "%", xLeft - 4, py + 4, "right");
     }
 
@@ -110,13 +109,13 @@ const moSurface = (() => {
         ctx.fillStyle = color;
         ctx.fillRect(x(point.strike) + shift, bottom - hp, unit, hp);
       };
-      line(ctx, xLeft, bottom, xRight, bottom, colors.grid);
+      line(ctx, xLeft, bottom, xRight, bottom, color("grid-line"));
       labelAt(ctx, "持仓", 2, oiTop - 3);
       labelAt(ctx, maxOi >= 1000 ? fixed(maxOi / 1000, 1) + "k" : fixed(maxOi, 0), xRight + 3, oiTop + 4);
       ctx.globalAlpha = 0.71;
       for (const point of points) {
-        bar(point, "call_oi", -unit, colors.call);
-        bar(point, "put_oi", 0, colors.put);
+        bar(point, "call_oi", -unit, color("oi-call"));
+        bar(point, "put_oi", 0, color("oi-put"));
       }
       ctx.globalAlpha = 1;
     }
@@ -124,11 +123,11 @@ const moSurface = (() => {
     if (row.forward != null && row.forward >= minStrike && row.forward <= maxStrike) {
       const forwardX = x(row.forward);
       ctx.setLineDash([3, 3]);
-      line(ctx, forwardX, ivTop, forwardX, bottom, colors.forward);
+      line(ctx, forwardX, ivTop, forwardX, bottom, color("forward"));
       ctx.setLineDash([]);
     }
-    strokeCurve(ctx, baseline, "prior_iv", x, y, colors.prior, [4, 3]);
-    strokeCurve(ctx, points, "iv", x, y, colors.today, []);
+    strokeCurve(ctx, baseline, "prior_iv", x, y, color("prior"), [4, 3]);
+    strokeCurve(ctx, points, "iv", x, y, color("iv"), []);
     const ticks = row.domain ? row.domain.ticks : [minStrike, points[Math.round((points.length - 1) / 2)].strike, maxStrike];
     for (const tick of new Set(ticks)) labelAt(ctx, fixed(tick, 0), x(tick), h - 4, "center");
 
@@ -136,10 +135,10 @@ const moSurface = (() => {
     if (model.active != null) {
       const px = x(point.strike);
       ctx.setLineDash([2, 3]);
-      line(ctx, px, ivTop, px, bottom, "#c1d0e4");
+      line(ctx, px, ivTop, px, bottom, color("guide"));
       ctx.setLineDash([]);
-      if (point.iv != null) mark(ctx, px, y(point.iv), colors.today);
-      if (point.prior_iv != null) mark(ctx, px, y(point.prior_iv), colors.prior);
+      if (point.iv != null) mark(ctx, px, y(point.iv), color("iv"));
+      if (point.prior_iv != null) mark(ctx, px, y(point.prior_iv), color("prior"));
     }
     const pp = point.iv != null && point.prior_iv != null ? point.iv - point.prior_iv : null;
     write(card, "strike", fixed(point.strike, 0));
@@ -290,7 +289,7 @@ const moSurface = (() => {
     const low = Math.min(...sampled), high = Math.max(...sampled);
     const x = i => 8 + i * (w - 16) / Math.max(timeline.length - 1, 1);
     const y = v => h - 3 - (v - low) / Math.max(high - low, 1) * (h - 6);
-    ctx.strokeStyle = "#77cee9";
+    ctx.strokeStyle = color("forward");
     ctx.beginPath();
     prices.forEach((price, i) => {
       if (price == null) return;
@@ -301,7 +300,7 @@ const moSurface = (() => {
       }
     });
     ctx.stroke();
-    if (prices[index] != null) mark(ctx, x(index), y(prices[index]), "#d3a5ff");
+    if (prices[index] != null) mark(ctx, x(index), y(prices[index]), color("iv"));
   }
 
   function updateControls() {

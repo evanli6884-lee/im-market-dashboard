@@ -107,7 +107,7 @@ function canvas(id) {
   ctx.font = "11px -apple-system, sans-serif";
   return {ctx, w, h, c};
 }
-function line(ctx, x, y, a, b, stroke = "#293a50") {
+function line(ctx, x, y, a, b, stroke = deskTheme.color("grid-line")) {
   ctx.strokeStyle = stroke; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(a,b); ctx.stroke();
 }
 function path(ctx, values, x, y, color) {
@@ -120,7 +120,7 @@ function path(ctx, values, x, y, color) {
   });
   ctx.stroke(); ctx.lineWidth = 1;
 }
-function label(ctx, txt, x, y, color = "#a6b4c7") {
+function label(ctx, txt, x, y, color = deskTheme.color("dim")) {
   ctx.fillStyle = color; ctx.fillText(txt, x, y);
 }
 function empty(ctx, w, h, txt) {
@@ -137,7 +137,7 @@ function gamma() {
   line(ctx,10,zero,w-10,zero);
   g.strikes.forEach((r,i)=>{
     const x=12+(i+.5)*step;
-    [[r.call,"#ff7986",-bar],[r.put,"#67d2ac",0]].forEach(([value,color,dx])=>{
+    [[r.call,deskTheme.color("up"),-bar],[r.put,deskTheme.color("down"),0]].forEach(([value,color,dx])=>{
       ctx.fillStyle=color; ctx.fillRect(x+dx,Math.min(zero,zero-value*scale),bar,Math.abs(value*scale));
     });
     if(i%Math.max(1,Math.ceil(g.strikes.length/7))===0)label(ctx,String(r.strike),x-12,h-4);
@@ -150,10 +150,10 @@ function term(rows) {
   const x=i=>22+(w-50)*(rows.length===1?.5:i/(rows.length-1));
   const y=val=>24+(h-49)*(hi-val)/(hi-lo);
   line(ctx,14,h-20,w-12,h-20);
-  path(ctx,rows.map(r=>r.atm),x,y,"#91bcff");
+  path(ctx,rows.map(r=>r.atm),x,y,deskTheme.color("blue"));
   rows.forEach((r,i)=>{
     label(ctx,r.expiry.slice(5),x(i)-13,h-4);
-    if (r.atm!=null) {label(ctx,percent(r.atm),x(i)-14,y(r.atm)-8,"#bad7ff"); ctx.beginPath();ctx.arc(x(i),y(r.atm),3,0,Math.PI*2);ctx.fill();}
+    if (r.atm!=null) {label(ctx,percent(r.atm),x(i)-14,y(r.atm)-8,deskTheme.color("tag-text")); ctx.beginPath();ctx.arc(x(i),y(r.atm),3,0,Math.PI*2);ctx.fill();}
   });
 }
 function drawAll(){
@@ -180,6 +180,7 @@ async function refresh(){
   }
 }
 $("expiry").addEventListener("change",()=>{selection=$("expiry").value;if(view)gamma();});
+window.addEventListener("desk-themechange", drawAll);
 window.addEventListener("resize", drawAll);
 setInterval(refresh, 60_000);
 document.addEventListener("visibilitychange", () => {

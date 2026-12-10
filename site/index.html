@@ -4,17 +4,25 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IM 盘中行情快照</title>
-  <link rel="stylesheet" href="./app.css?v=8">
-  <script src="./intraday.js?v=2" defer></script>
+  <link rel="stylesheet" href="./app.css?v=10">
+  <script src="./theme.js?v=2" defer></script>
+  <script src="./intraday.js?v=3" defer></script>
   <script src="./volatility.js?v=3" defer></script>
-  <script src="./surface.js?v=3" defer></script>
-  <script src="./app.js?v=7" defer></script>
+  <script src="./surface.js?v=4" defer></script>
+  <script src="./app.js?v=8" defer></script>
 </head>
 <body>
   <header class="top">
     <div class="shell top-inner">
       <div class="brand"><span class="symbol">IM</span><div><h1>中证1000盘中看板</h1><p>天勤行情 · 交易时段约每 5 分钟发布</p></div></div>
-      <div class="clock"><span id="mode" class="tag">连接中</span><time id="asof">—</time></div>
+      <div class="top-side">
+        <div class="clock"><span id="mode" class="tag">连接中</span><time id="asof">—</time></div>
+        <div class="theme-switch" id="theme-picker" role="group" aria-label="页面配色">
+          <button type="button" data-theme="light" aria-label="暖白" title="暖白" aria-pressed="false"><span aria-hidden="true">☀︎</span></button>
+          <button type="button" data-theme="dark" aria-label="深色" title="深色" aria-pressed="true"><span aria-hidden="true">☾</span></button>
+          <button type="button" data-theme="white" aria-label="纯白" title="纯白" aria-pressed="false"><span aria-hidden="true">☁︎</span></button>
+        </div>
+      </div>
     </div>
   </header>
   <main class="shell">

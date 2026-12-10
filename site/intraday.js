@@ -1,10 +1,8 @@
 "use strict";
 
 const intraday = (() => {
-  const seriesColors = ["#64cbe8", "#f5c875", "#c39dff", "#85d8a8"];
-  const gridColor = "#293a50";
-  const cursorColor = "#a4bee0";
-  const ivColor = "#d3a5ff";
+  const color = deskTheme.color;
+  const seriesColors = ["basis-a", "basis-b", "basis-c", "basis-d"];
   const plotLeft = 46, rightGutter = 57;
   let allBars = new Map();
   let ivPoints = new Map();
@@ -31,7 +29,7 @@ const intraday = (() => {
     const y = value => bottom - (value - min) / (max - min) * (bottom - top);
     for (let j = 0; j < ticks; j += 1) {
       const value = min + (max - min) * j / (ticks - 1);
-      line(ctx, left, y(value), right, y(value), gridColor);
+      line(ctx, left, y(value), right, y(value), color("grid-line"));
       label(ctx, format(value), right + 4, y(value) + 4);
     }
     return y;
@@ -78,12 +76,12 @@ const intraday = (() => {
     }
     if (idx < 0) return;
     ctx.setLineDash([3, 4]);
-    line(ctx, x(idx), top, x(idx), bottom, cursorColor);
+    line(ctx, x(idx), top, x(idx), bottom, color("cursor"));
     ctx.setLineDash([]);
-    ctx.fillStyle = "#2b4362";
+    ctx.fillStyle = color("cursor-bg");
     const at = Math.max(left, Math.min(right - 38, x(idx) - 19));
     ctx.fillRect(at, bottom + 3, 38, 16);
-    label(ctx, clock(visible[idx]), at + 4, bottom + 15, "#eaf2ff");
+    label(ctx, clock(visible[idx]), at + 4, bottom + 15, color("cursor-text"));
   }
 
   function dot(chart, i, y, value, color) {
@@ -120,9 +118,9 @@ const intraday = (() => {
       for (let i = 0; i < 4; i += 1) {
         const value = floor + (ceiling - floor) * i / 3;
         const text = fixed(value, 1) + "%";
-        label(ctx, text, left - ctx.measureText(text).width - 5, ivY(value) + 4, ivColor);
+        label(ctx, text, left - ctx.measureText(text).width - 5, ivY(value) + 4, color("iv"));
       }
-      label(ctx, "隐波", 8, 10, ivColor);
+      label(ctx, "隐波", 8, 10, color("iv"));
     }
     const yVol = axis(chart, volTop, volBottom, 0, Math.max(1, ...valid.map(b => b.volume)), 2, n => fixed(n, 0));
 
@@ -134,22 +132,22 @@ const intraday = (() => {
 
     bars.forEach((bar, i) => {
       if (!bar) return;
-      const color = bar.close >= bar.open ? "#ff7986" : "#67d2ac";
+      const candleColor = color(bar.close >= bar.open ? "up" : "down");
       const width = Math.max(1, Math.min(step * 0.65, 10));
-      line(ctx, x(i), yPrice(bar.high), x(i), yPrice(bar.low), color);
-      ctx.fillStyle = color;
+      line(ctx, x(i), yPrice(bar.high), x(i), yPrice(bar.low), candleColor);
+      ctx.fillStyle = candleColor;
       ctx.fillRect(x(i) - width / 2, Math.min(yPrice(bar.open), yPrice(bar.close)),
         width, Math.max(1, Math.abs(yPrice(bar.open) - yPrice(bar.close))));
       ctx.globalAlpha = 0.65;
       ctx.fillRect(x(i) - width / 2, yVol(bar.volume), width, volBottom - yVol(bar.volume));
       ctx.globalAlpha = 1;
     });
-    trace(chart, bars.map(bar => bar?.vwap), yPrice, "#f5c875");
+    trace(chart, bars.map(bar => bar?.vwap), yPrice, color("amber"));
     if (ivY) {
-      trace(chart, ivValues, ivY, ivColor);
+      trace(chart, ivValues, ivY, color("iv"));
       if (ivValid.length === 1) {
         const i = ivValues.findIndex(value => value != null);
-        dot(chart, i, ivY, ivValues[i], ivColor);
+        dot(chart, i, ivY, ivValues[i], color("iv"));
       }
     }
 
@@ -157,14 +155,14 @@ const intraday = (() => {
     if (oi.length) {
       const [min, max] = extent(oi, 1);
       const yOi = axis(chart, oiTop, bottom, min, max, 2, n => fixed(n, 0));
-      trace(chart, bars.map(bar => bar?.oi), yOi, "#91bcff");
-      dot(chart, idx, yOi, bars[idx]?.oi, "#91bcff");
+      trace(chart, bars.map(bar => bar?.oi), yOi, color("blue"));
+      dot(chart, idx, yOi, bars[idx]?.oi, color("blue"));
     } else {
       label(ctx, "暂无持仓数据", left, bottom);
     }
     finish(chart, idx, priceTop, bottom);
-    dot(chart, idx, yPrice, bars[idx]?.close, "#eaf2ff");
-    if (ivY) dot(chart, idx, ivY, ivValues[idx], ivColor);
+    dot(chart, idx, yPrice, bars[idx]?.close, color("text"));
+    if (ivY) dot(chart, idx, ivY, ivValues[idx], color("iv"));
   }
 
   function basisChart(idx) {
@@ -185,10 +183,10 @@ const intraday = (() => {
     if (max < 0 && max > -margin) max = 0;
     const top = 14, bottom = h - 22;
     const y = axis(chart, top, bottom, min, max, 4, n => fixed(n, 1));
-    if (min <= 0 && max >= 0) line(ctx, left, y(0), right, y(0), "#70839a");
+    if (min <= 0 && max >= 0) line(ctx, left, y(0), right, y(0), color("axis-zero"));
     active.forEach((item, i) => {
-      trace(chart, values[i], y, item.color);
-      dot(chart, idx, y, values[i][idx], item.color);
+      trace(chart, values[i], y, color(item.color));
+      dot(chart, idx, y, values[i][idx], color(item.color));
     });
     finish(chart, idx, top, bottom);
   }
@@ -254,7 +252,7 @@ const intraday = (() => {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = row.symbol;
-      button.style.setProperty("--series-color", row.color);
+      button.style.setProperty("--series-color", "var(--" + row.color + ")");
       button.setAttribute("aria-pressed", selected.has(row.symbol));
       button.addEventListener("click", () => {
         if (selected.has(row.symbol)) selected.delete(row.symbol);
