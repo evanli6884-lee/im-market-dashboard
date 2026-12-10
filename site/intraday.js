@@ -5,6 +5,7 @@ const intraday = (() => {
   const seriesColors = ["basis-a", "basis-b", "basis-c", "basis-d"];
   const plotLeft = 46, rightGutter = 57;
   let allBars = new Map();
+  let latestQuote = null;
   let ivPoints = new Map();
   let ivTenor = null;
   let showIv = false;
@@ -16,12 +17,18 @@ const intraday = (() => {
   let range = 0;
   let frame = 0;
 
+  function plotBounds(width) {
+    const left = plotLeft, right = Math.max(left + 1, width - rightGutter);
+    const span = right - left;
+    const gap = Math.min(Math.max(span * 0.18, 69), 132, span * 0.37);
+    return {left, right, dataRight: right - gap};
+  }
+
   function plot(id) {
     const result = canvas(id);
-    const left = plotLeft;
-    const right = Math.max(left + 1, result.w - rightGutter);
-    const step = (right - left) / Math.max(1, visible.length);
-    return {...result, left, right, step, x: index => left + (index + 0.5) * step};
+    const bounds = plotBounds(result.w);
+    const step = (bounds.dataRight - bounds.left) / Math.max(1, visible.length);
+    return {...result, ...bounds, step, x: index => bounds.left + (index + 0.5) * step};
   }
 
   function axis(chart, top, bottom, min, max, ticks, format) {
@@ -92,6 +99,50 @@ const intraday = (() => {
     chart.ctx.fill();
   }
 
+  function badgeInk(hex) {
+    const channels = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+    const luminance = .2126 * channels[0] + .7152 * channels[1] + .0722 * channels[2];
+    return luminance > .2 ? "#0b111b" : "#fff";
+  }
+
+  function markLatest(chart, marks, top, bottom) {
+    if (!marks.length) return;
+    const {ctx, right} = chart;
+    const height = 17, spacing = 21;
+    const min = top + height / 2, max = bottom - height / 2;
+    const byHeight = marks.slice().sort((a, b) => a.y - b.y);
+    const centers = [];
+    byHeight.forEach((mark, i) => {
+      const lower = i === 0 ? min : centers[i - 1] + spacing;
+      const remaining = byHeight.length - i - 1;
+      centers.push(Math.min(max - remaining * spacing, Math.max(lower, mark.y)));
+    });
+
+    ctx.save();
+    ctx.font = "600 11px -apple-system, sans-serif";
+    byHeight.forEach((mark, i) => {
+      const center = centers[i];
+      const width = Math.ceil(ctx.measureText(mark.text).width) + 12;
+      const boxEnd = right - 4, boxX = boxEnd - width;
+      const elbow = Math.max(mark.x, boxX - 6);
+      ctx.setLineDash([4, 3]);
+      line(ctx, mark.x, mark.y, elbow, mark.y, mark.color);
+      ctx.setLineDash([]);
+      if (Math.abs(center - mark.y) > 0.5) line(ctx, elbow, mark.y, boxX, center, mark.color);
+      else line(ctx, elbow, mark.y, boxX, mark.y, mark.color);
+      ctx.fillStyle = mark.color;
+      ctx.beginPath();
+      ctx.arc(mark.x, mark.y, 2.65, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(boxX, center - height / 2, width, height, 4);
+      ctx.fill();
+      label(ctx, mark.text, boxX + 6, center + 4, badgeInk(mark.color));
+    });
+    ctx.restore();
+  }
+
   function charts(idx) {
     const chart = plot("candle");
     const {ctx, w, h, left, right, step, x} = chart;
@@ -102,11 +153,21 @@ const intraday = (() => {
       return;
     }
 
+    const lastIndex = bars.findLastIndex(Boolean);
+    const last = bars[lastIndex];
+    const elapsed = Date.parse(latestQuote?.timestamp) - Date.parse(last.ts);
+    const afterCandle = latestQuote?.fresh && Number.isFinite(latestQuote.last) && elapsed >= 0 && elapsed <= 120_000;
+    const latestPrice = afterCandle ? latestQuote.last : last.close;
+    const priceStart = x(lastIndex) + (afterCandle ? Math.min(step * elapsed / 60_000, 8) : 0);
+    const delta = latestQuote?.return ?? (latestPrice - last.open);
+    const priceColor = color(delta < 0 ? "down" : "up");
+
     const bottom = h - 22;
     const priceTop = 16, priceBottom = Math.round(h * 0.55);
     const volTop = priceBottom + 23, volBottom = Math.round(h * 0.76);
     const oiTop = volBottom + 22;
     const prices = valid.flatMap(b => b.vwap == null ? [b.low, b.high] : [b.low, b.high, b.vwap]);
+    prices.push(latestPrice);
     const [low, high] = extent(prices, 0.5);
     const yPrice = axis(chart, priceTop, priceBottom, low, high, 5, n => fixed(n, 1));
     const ivValues = visible.map(ts => ivPoints.get(ts));
@@ -152,17 +213,27 @@ const intraday = (() => {
     }
 
     const oi = valid.map(bar => bar.oi).filter(value => value != null);
+    let oiMark;
     if (oi.length) {
       const [min, max] = extent(oi, 1);
       const yOi = axis(chart, oiTop, bottom, min, max, 2, n => fixed(n, 0));
       trace(chart, bars.map(bar => bar?.oi), yOi, color("blue"));
       dot(chart, idx, yOi, bars[idx]?.oi, color("blue"));
+      const i = bars.findLastIndex(bar => bar?.oi != null);
+      oiMark = {x: x(i), y: yOi(bars[i].oi), text: fixed(bars[i].oi, 0), color: color("blue")};
     } else {
       label(ctx, "暂无持仓数据", left, bottom);
     }
     finish(chart, idx, priceTop, bottom);
     dot(chart, idx, yPrice, bars[idx]?.close, color("text"));
-    if (ivY) dot(chart, idx, ivY, ivValues[idx], color("iv"));
+    const priceMarks = [{x: priceStart, y: yPrice(latestPrice), text: fixed(latestPrice, 1), color: priceColor}];
+    if (ivY) {
+      dot(chart, idx, ivY, ivValues[idx], color("iv"));
+      const i = ivValues.findLastIndex(value => value != null);
+      priceMarks.push({x: x(i), y: ivY(ivValues[i]), text: fixed(ivValues[i], 2) + "%", color: color("iv")});
+    }
+    markLatest(chart, priceMarks, priceTop, priceBottom);
+    if (oiMark) markLatest(chart, [oiMark], oiTop, bottom);
   }
 
   function basisChart(idx) {
@@ -267,6 +338,7 @@ const intraday = (() => {
 
   function update(view) {
     allBars = new Map(view.bars.map(bar => [bar.ts, bar]));
+    latestQuote = view.mode === "live" ? view.main : null;
     const intradayIv = view.option_table?.intraday_iv;
     showIv = Boolean(view.option_table && view.mode !== "demo");
     ivTenor = view.main?.symbol?.slice(2);
@@ -301,7 +373,8 @@ const intraday = (() => {
     function aim(event) {
       if (!visible.length) return;
       const pixels = event.clientX - element.getBoundingClientRect().left;
-      const ratio = (pixels - plotLeft) / Math.max(element.clientWidth - plotLeft - rightGutter, 1);
+      const {left, dataRight} = plotBounds(element.clientWidth);
+      const ratio = (pixels - left) / Math.max(dataRight - left, 1);
       const index = Math.max(0, Math.min(visible.length - 1, Math.floor(ratio * visible.length)));
       if (cursor !== visible[index]) {
         cursor = visible[index];
