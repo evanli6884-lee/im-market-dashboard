@@ -4,7 +4,12 @@ const intraday = (() => {
   const seriesColors = ["#64cbe8", "#f5c875", "#c39dff", "#85d8a8"];
   const gridColor = "#293a50";
   const cursorColor = "#a4bee0";
+  const ivColor = "#d3a5ff";
+  const plotLeft = 46, rightGutter = 57;
   let allBars = new Map();
+  let ivPoints = new Map();
+  let ivTenor = null;
+  let showIv = false;
   let series = [];
   let timestamps = [];
   let visible = [];
@@ -15,8 +20,8 @@ const intraday = (() => {
 
   function plot(id) {
     const result = canvas(id);
-    const left = 8;
-    const right = Math.max(left + 1, result.w - 57);
+    const left = plotLeft;
+    const right = Math.max(left + 1, result.w - rightGutter);
     const step = (right - left) / Math.max(1, visible.length);
     return {...result, left, right, step, x: index => left + (index + 0.5) * step};
   }
@@ -106,6 +111,19 @@ const intraday = (() => {
     const prices = valid.flatMap(b => b.vwap == null ? [b.low, b.high] : [b.low, b.high, b.vwap]);
     const [low, high] = extent(prices, 0.5);
     const yPrice = axis(chart, priceTop, priceBottom, low, high, 5, n => fixed(n, 1));
+    const ivValues = visible.map(ts => ivPoints.get(ts));
+    const ivValid = ivValues.filter(value => value != null);
+    let ivY;
+    if (ivValid.length) {
+      const [floor, ceiling] = extent(ivValid, 0.08);
+      ivY = value => priceBottom - (value - floor) / (ceiling - floor) * (priceBottom - priceTop);
+      for (let i = 0; i < 4; i += 1) {
+        const value = floor + (ceiling - floor) * i / 3;
+        const text = fixed(value, 1) + "%";
+        label(ctx, text, left - ctx.measureText(text).width - 5, ivY(value) + 4, ivColor);
+      }
+      label(ctx, "隐波", 8, 10, ivColor);
+    }
     const yVol = axis(chart, volTop, volBottom, 0, Math.max(1, ...valid.map(b => b.volume)), 2, n => fixed(n, 0));
 
     label(ctx, "价格 · 点", left, 10);
@@ -127,6 +145,13 @@ const intraday = (() => {
       ctx.globalAlpha = 1;
     });
     trace(chart, bars.map(bar => bar?.vwap), yPrice, "#f5c875");
+    if (ivY) {
+      trace(chart, ivValues, ivY, ivColor);
+      if (ivValid.length === 1) {
+        const i = ivValues.findIndex(value => value != null);
+        dot(chart, i, ivY, ivValues[i], ivColor);
+      }
+    }
 
     const oi = valid.map(bar => bar.oi).filter(value => value != null);
     if (oi.length) {
@@ -139,6 +164,7 @@ const intraday = (() => {
     }
     finish(chart, idx, priceTop, bottom);
     dot(chart, idx, yPrice, bars[idx]?.close, "#eaf2ff");
+    if (ivY) dot(chart, idx, ivY, ivValues[idx], ivColor);
   }
 
   function basisChart(idx) {
@@ -179,6 +205,12 @@ const intraday = (() => {
     put("bar-volume", fixed(bar?.volume, 0));
     put("bar-oi", fixed(bar?.oi, 0));
     put("bar-oi-delta", signed(oiChange, " 手", 0), oiChange);
+    const ivTime = ivPoints.has(ts) ? ts : !cursor ? visible.findLast(time => ivPoints.has(time)) : null;
+    const ivValue = ivPoints.get(ivTime);
+    $("bar-iv").hidden = !showIv;
+    const ivLabel = ivTenor ? "MO" + ivTenor : "同月 MO";
+    put("bar-iv", "OpenVLab · " + ivLabel + " 平值隐波 " +
+      (ivValue == null ? "—" : fixed(ivValue, 2) + "%" + (ivTime === ts ? "" : " · " + clock(ivTime))));
     put("bar-read", bar ? "开 " + fixed(bar.open) + " · 高 " + fixed(bar.high) +
       " · 低 " + fixed(bar.low) + " · VWAP " + fixed(bar.vwap) : "等待分钟线");
     const active = series.filter(row => selected.has(row.symbol));
@@ -237,6 +269,10 @@ const intraday = (() => {
 
   function update(view) {
     allBars = new Map(view.bars.map(bar => [bar.ts, bar]));
+    const intradayIv = view.option_table?.intraday_iv;
+    showIv = Boolean(view.option_table && view.mode !== "demo");
+    ivTenor = view.main?.symbol?.slice(2);
+    ivPoints = ivTenor && intradayIv?.exp?.slice(2) === ivTenor ? new Map(intradayIv.points) : new Map();
     const previous = series.map(row => row.symbol).join(",");
     series = (view.basis_series ?? []).map((row, index) => ({
       symbol: row.symbol, points: new Map(row.points), color: seriesColors[index % seriesColors.length]
@@ -267,7 +303,7 @@ const intraday = (() => {
     function aim(event) {
       if (!visible.length) return;
       const pixels = event.clientX - element.getBoundingClientRect().left;
-      const ratio = (pixels - 8) / Math.max(element.clientWidth - 65, 1);
+      const ratio = (pixels - plotLeft) / Math.max(element.clientWidth - plotLeft - rightGutter, 1);
       const index = Math.max(0, Math.min(visible.length - 1, Math.floor(ratio * visible.length)));
       if (cursor !== visible[index]) {
         cursor = visible[index];

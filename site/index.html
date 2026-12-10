@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IM 盘中行情快照</title>
-  <link rel="stylesheet" href="./app.css?v=3">
-  <script src="./intraday.js?v=1" defer></script>
-  <script src="./option-table.js?v=1" defer></script>
-  <script src="./app.js?v=4" defer></script>
+  <link rel="stylesheet" href="./app.css?v=4">
+  <script src="./intraday.js?v=2" defer></script>
+  <script src="./volatility.js?v=1" defer></script>
+  <script src="./app.js?v=5" defer></script>
 </head>
 <body>
   <header class="top">
@@ -42,8 +42,8 @@
           <div><span>持仓 / 手</span><b id="bar-oi">—</b></div>
           <div><span>较上分钟</span><b id="bar-oi-delta">—</b></div>
         </div>
-        <canvas id="candle" tabindex="0" role="img" aria-label="IM 分钟K线、成交量、持仓。左右方向键移动分钟光标"></canvas>
-        <div class="intraday-caption"><p id="bar-read" class="caption">等待分钟线</p><span id="im-vwap" class="meta"></span></div>
+        <canvas id="candle" tabindex="0" role="img" aria-label="IM 分钟K线、平值隐波、成交量与持仓。左右方向键移动分钟光标"></canvas>
+        <div class="intraday-caption"><p id="bar-read" class="caption">等待分钟线</p><div class="intraday-legend"><span id="bar-iv" class="meta" hidden></span><span id="im-vwap" class="meta"></span></div></div>
       </section>
       <section class="panel judgment">
         <div class="heading"><h2>盘中判断</h2><span class="tag" id="confidence">—</span></div>
@@ -84,37 +84,13 @@
 
       <section id="ov-panel" class="panel ov-panel" hidden>
         <div class="heading">
-          <div><h2>OpenVLab · MO 期权数据</h2><p class="meta ov-kicker">中证1000股指期权</p></div>
-          <div class="ov-links">
-            <a href="https://www.openvlab.cn/volatility/analysis/IM" target="_blank" rel="noopener noreferrer">原站波动率 ↗</a>
-            <a id="ov-light-link" href="https://www.openvlab.cn/chart/light/IM202612" target="_blank" rel="noopener noreferrer" hidden>原站行情与 T 型报价 ↗</a>
-          </div>
+          <h2>OpenVLab · MO 分月波动率</h2>
+          <a class="meta" href="https://www.openvlab.cn/volatility/analysis/IM" target="_blank" rel="noopener noreferrer">原站波动率 ↗</a>
         </div>
-        <div id="ov-vol-panel" class="ov-vol-panel" hidden>
-          <h3>分月波动率</h3>
-          <div class="scroll">
-            <table aria-label="OpenVLab MO 分月波动率">
-              <thead><tr><th>到期日</th><th>平值隐波</th><th>隐波日差</th><th>偏度</th><th>25Δ Put–Call</th><th>接口日期</th><th>读取时间（北京）</th></tr></thead>
-              <tbody id="ov-vol-body"></tbody>
-            </table>
-          </div>
-        </div>
-        <div class="ov-chain-heading">
-          <div><h3>MO T 型报价</h3><p id="ov-quote-note" class="meta">等待 OpenVLab 行情</p></div>
-          <div class="actions">
-            <label for="ov-expiry">到期日</label><select id="ov-expiry" disabled></select>
-            <label for="ov-range" class="sr-only">行权价范围</label>
-            <select id="ov-range"><option value="near">平值附近</option><option value="all">全部行权价</option></select>
-          </div>
-        </div>
-        <div id="ov-chain-scroll" class="scroll ov-chain-scroll" tabindex="0" aria-label="期权链，可横向滚动" hidden>
-          <table aria-label="OpenVLab MO T 型报价">
-            <thead>
-              <tr><th colspan="6" scope="colgroup">认购 Call</th><th rowspan="2" scope="col">行权价</th><th colspan="6" scope="colgroup">认沽 Put</th></tr>
-              <tr><th>持仓</th><th>成交量</th><th>IV</th><th>卖一</th><th>买一</th><th>最新</th>
-                  <th>最新</th><th>买一</th><th>卖一</th><th>IV</th><th>成交量</th><th>持仓</th></tr>
-            </thead>
-            <tbody id="ov-quote-body"></tbody>
+        <div class="scroll ov-summary">
+          <table aria-label="OpenVLab MO 分月波动率">
+            <thead><tr><th>到期日</th><th>平值隐波</th><th>隐波日差</th><th>偏度</th><th>25Δ Put–Call</th><th>接口日期</th><th>读取时间（北京）</th></tr></thead>
+            <tbody id="ov-vol-body"></tbody>
           </table>
         </div>
       </section>

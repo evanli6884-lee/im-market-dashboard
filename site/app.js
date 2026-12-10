@@ -35,7 +35,7 @@ function table(id, rows, columns) {
   }));
 }
 function displayedSurface(v) {
-  return v.surface.some(row => row.atm != null) ? v.surface : openvlabTable.officialSurface(v);
+  return v.surface.some(row => row.atm != null) ? v.surface : openvlabVolatility.officialSurface(v);
 }
 function paint(v) {
   view = v;
@@ -96,7 +96,7 @@ function paint(v) {
   intraday.update(v);
   gamma();
   term(surface);
-  openvlabTable.update(v);
+  openvlabVolatility.update(v);
 }
 function canvas(id) {
   const c = $(id), w = c.clientWidth, h = c.clientHeight, d = window.devicePixelRatio || 1;
