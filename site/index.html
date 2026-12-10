@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IM 盘中行情快照</title>
-  <link rel="stylesheet" href="./app.css?v=2">
+  <link rel="stylesheet" href="./app.css?v=3">
   <script src="./intraday.js?v=1" defer></script>
-  <script src="./app.js?v=3" defer></script>
+  <script src="./option-table.js?v=1" defer></script>
+  <script src="./app.js?v=4" defer></script>
 </head>
 <body>
   <header class="top">
@@ -21,7 +22,7 @@
       <article><h2>主力 IM <span id="contract"></span></h2><strong id="last">—</strong><p id="day">—</p></article>
       <article><h2>5分钟持仓变化</h2><strong id="oi">—</strong><p id="oi-day">—</p></article>
       <article><h2>中证1000上涨占比</h2><strong id="width">—</strong><p id="width-count">—</p></article>
-      <article><h2>近月 MO ATM IV</h2><strong id="iv">—</strong><p id="skew">—</p></article>
+      <article><h2>近月 MO ATM IV <span id="ov-iv-source" class="meta"></span></h2><strong id="iv">—</strong><p id="skew">—</p></article>
     </section>
     <div class="grid">
       <section class="panel chart-panel">
@@ -70,15 +71,52 @@
         <h3>市场宽度</h3><div id="breadth-bar" class="breadth" aria-hidden="true"><span></span><span></span><span></span></div><p class="caption" id="breadth-note">等待成分股统计</p>
       </section>
       <section class="panel">
-        <div class="heading"><h2>MO Gamma 结构</h2><div class="actions"><label for="expiry" class="sr-only">到期日</label><select id="expiry"></select><a href="https://www.openvlab.cn/" target="_blank" rel="noopener noreferrer">打开 OpenVLab ↗</a></div></div>
+        <div class="heading"><h2>MO Gamma 结构</h2><div class="actions"><label for="expiry" class="sr-only">到期日</label><select id="expiry"></select><a id="ov-gex-link" href="https://www.openvlab.cn/volatility/analysis/IM" target="_blank" rel="noopener noreferrer">OpenVLab GEX 透镜 ↗</a></div></div>
         <div class="gamma-values"><div><span>净 GEX</span><b id="net">—</b></div><div><span>Gamma Flip</span><b id="flip">—</b></div><div><span>Call 墙</span><b id="call">—</b></div><div><span>Put 墙</span><b id="put">—</b></div></div>
         <canvas id="gamma" role="img" aria-label="按行权价画出的 Call 和 Put GEX"></canvas>
         <p id="gamma-note" class="caption">等待有效期权数据</p>
       </section>
       <section class="panel">
-        <div class="heading"><h2>MO 隐波期限结构</h2><span class="meta">25Δ Skew · 相对 ATM</span></div>
+        <div class="heading"><h2>MO 隐波期限结构</h2><span class="meta" id="iv-term-source">25Δ Skew · 相对 ATM</span></div>
         <canvas id="term" role="img" aria-label="MO ATM 隐含波动率期限结构"></canvas>
         <div class="scroll"><table><thead><tr><th>到期</th><th>ATM IV</th><th>Put Skew</th><th>Call Skew</th><th>Put–Call</th></tr></thead><tbody id="surface"></tbody></table></div>
+      </section>
+
+      <section id="ov-panel" class="panel ov-panel" hidden>
+        <div class="heading">
+          <div><h2>OpenVLab · MO 期权数据</h2><p class="meta ov-kicker">中证1000股指期权</p></div>
+          <div class="ov-links">
+            <a href="https://www.openvlab.cn/volatility/analysis/IM" target="_blank" rel="noopener noreferrer">原站波动率 ↗</a>
+            <a id="ov-light-link" href="https://www.openvlab.cn/chart/light/IM202612" target="_blank" rel="noopener noreferrer" hidden>原站行情与 T 型报价 ↗</a>
+          </div>
+        </div>
+        <div id="ov-vol-panel" class="ov-vol-panel" hidden>
+          <h3>分月波动率</h3>
+          <div class="scroll">
+            <table aria-label="OpenVLab MO 分月波动率">
+              <thead><tr><th>到期日</th><th>平值隐波</th><th>隐波日差</th><th>偏度</th><th>25Δ Put–Call</th><th>接口日期</th><th>读取时间（北京）</th></tr></thead>
+              <tbody id="ov-vol-body"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="ov-chain-heading">
+          <div><h3>MO T 型报价</h3><p id="ov-quote-note" class="meta">等待 OpenVLab 行情</p></div>
+          <div class="actions">
+            <label for="ov-expiry">到期日</label><select id="ov-expiry" disabled></select>
+            <label for="ov-range" class="sr-only">行权价范围</label>
+            <select id="ov-range"><option value="near">平值附近</option><option value="all">全部行权价</option></select>
+          </div>
+        </div>
+        <div id="ov-chain-scroll" class="scroll ov-chain-scroll" tabindex="0" aria-label="期权链，可横向滚动" hidden>
+          <table aria-label="OpenVLab MO T 型报价">
+            <thead>
+              <tr><th colspan="6" scope="colgroup">认购 Call</th><th rowspan="2" scope="col">行权价</th><th colspan="6" scope="colgroup">认沽 Put</th></tr>
+              <tr><th>持仓</th><th>成交量</th><th>IV</th><th>卖一</th><th>买一</th><th>最新</th>
+                  <th>最新</th><th>买一</th><th>卖一</th><th>IV</th><th>成交量</th><th>持仓</th></tr>
+            </thead>
+            <tbody id="ov-quote-body"></tbody>
+          </table>
+        </div>
       </section>
     </div>
   </main>

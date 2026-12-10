@@ -34,13 +34,19 @@ function table(id, rows, columns) {
     return tr;
   }));
 }
+function displayedSurface(v) {
+  return v.surface.some(row => row.atm != null) ? v.surface : openvlabTable.officialSurface(v);
+}
 function paint(v) {
   view = v;
-  const s = v.state, m = v.main, b = v.breadth, surface = v.surface;
+  const s = v.state, m = v.main, b = v.breadth, surface = displayedSurface(v);
   const stale = Date.now() - Date.parse(v.asof) > 10 * 60 * 1000;
   put("mode", stale ? "上一份行情快照" : "行情快照");
   put("asof", v.asof.slice(0, 10) + " " + v.asof.slice(11, 19) + " 北京时间");
-  const notes = [...v.notes, ...(v.missing.length ? ["缺失或过期 · " + v.missing.join("、")] : [])];
+  const nearExpiry = v.primary_expiry ?? v.option_table?.expiries?.[0]?.expiry;
+  const hasNearIV = surface.some(row => row.expiry === nearExpiry && row.atm != null);
+  const missing = v.missing.filter(name => name !== "近月 MO 隐波" || !hasNearIV);
+  const notes = [...v.notes, ...(missing.length ? ["缺失或过期 · " + missing.join("、")] : [])];
   if (stale) notes.unshift("快照已超过 10 分钟。休市或发布延迟时保留上次数据");
   put("data-note", notes.join(" ｜ "));
   $("data-note").hidden = !notes.length;
@@ -52,7 +58,10 @@ function paint(v) {
   put("oi-day", "日增仓 " + signed(m?.oi_day, " 手", 0));
   put("width", percent(b.up_share));
   put("width-count", b.count == null ? "等待成分数据" : "覆盖 " + b.count + " / " + b.expected);
-  const nearTerm = surface.find(r => r.expiry === v.primary_expiry);
+  const nearTerm = surface.find(r => r.expiry === nearExpiry);
+  const useOpenVLab = surface.length > 0 && surface !== v.surface;
+  put("ov-iv-source", useOpenVLab ? "· OpenVLab" : "");
+  put("iv-term-source", useOpenVLab ? "OpenVLab · 25Δ Skew" : "25Δ Skew · 相对 ATM");
   put("iv", percent(nearTerm?.atm));
   put("skew", "25Δ Put–Call " + pp(nearTerm?.rr));
   put("state", s.label);
@@ -86,7 +95,8 @@ function paint(v) {
   period.value = chosen ?? "";
   intraday.update(v);
   gamma();
-  term(v.surface);
+  term(surface);
+  openvlabTable.update(v);
 }
 function canvas(id) {
   const c = $(id), w = c.clientWidth, h = c.clientHeight, d = window.devicePixelRatio || 1;
@@ -149,7 +159,7 @@ function drawAll(){
   if(!view)return;
   intraday.draw();
   gamma();
-  term(view.surface);
+  term(displayedSurface(view));
 }
 async function refresh(){
   const job=++requestNumber;
