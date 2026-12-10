@@ -73,3 +73,15 @@ main.shell{padding-top:19px;padding-bottom:30px}.replay{background:#1c2634;borde
 .ov-ind-grid meter::-webkit-meter-optimum-value{background:currentColor;border-radius:4px}
 .ov-ind-grid meter::-moz-meter-bar{background:currentColor;border-radius:4px}
 @media(max-width:550px){.ov-ind-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}.ov-ind-grid>div{grid-column:span 2;padding:7px}.ov-ind-grid>div:nth-last-child(-n+2){grid-column:span 3}.ov-ind-grid b{font-size:19px}}
+
+.mo-surface-heading{column-gap:14px}
+.surface-replay{flex:1;min-width:250px;max-width:560px;display:grid;gap:2px}
+.surface-replay-top,.surface-replay-ticks{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.surface-replay-top output{font-size:11px;color:#c8def7}
+.surface-replay-top button{padding:2px 6px;font-size:11px;white-space:nowrap}
+.surface-replay-top button:disabled{opacity:.55;cursor:default}
+#mo-replay-price{height:17px}
+#mo-replay-slider{width:100%;margin:0;accent-color:#bb9aec;cursor:ew-resize;height:16px}
+.surface-replay-ticks{font-size:10px;color:var(--dim)}
+.surface-playing [data-live-surface]{display:none}
+@media(max-width:900px){.mo-surface-heading .surface-replay{order:3;flex-basis:100%;max-width:none}}

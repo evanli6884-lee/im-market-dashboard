@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IM 盘中行情快照</title>
-  <link rel="stylesheet" href="./app.css?v=6">
+  <link rel="stylesheet" href="./app.css?v=7">
   <script src="./intraday.js?v=2" defer></script>
   <script src="./volatility.js?v=2" defer></script>
-  <script src="./surface.js?v=1" defer></script>
+  <script src="./surface.js?v=2" defer></script>
   <script src="./app.js?v=6" defer></script>
 </head>
 <body>
@@ -99,8 +99,17 @@
       <section id="mo-surface" class="panel mo-surface" hidden>
         <div class="heading mo-surface-heading">
           <div><h2>MO 隐波曲面</h2><p class="meta" id="mo-surface-time">等待 OpenVLab 曲面</p></div>
+          <div id="mo-replay" class="surface-replay" hidden>
+            <div class="surface-replay-top">
+              <output id="mo-replay-label" for="mo-replay-slider">实时曲面</output>
+              <button id="mo-replay-live" type="button" disabled>回到最新</button>
+            </div>
+            <canvas id="mo-replay-price" aria-hidden="true"></canvas>
+            <input id="mo-replay-slider" type="range" min="0" max="0" step="1" value="0" aria-label="MO 曲面回放时间">
+            <div class="surface-replay-ticks"><span id="mo-replay-first"></span><span id="mo-replay-count"></span><span id="mo-replay-last"></span></div>
+          </div>
           <div class="surface-legend" aria-label="曲面图例">
-            <span class="surface-today">当日理论隐波</span><span class="surface-prior">上日</span>
+            <span class="surface-today" id="mo-replay-legend">当日理论隐波</span><span class="surface-prior" data-live-surface>上日</span>
             <span class="surface-forward">远期</span><span class="surface-call">认购持仓</span><span class="surface-put">认沽持仓</span>
           </div>
         </div>
@@ -115,8 +124,8 @@
             <div class="surface-read">
               <span><b data-surface="strike"></b> 行权价</span>
               <span><b data-surface="today"></b> 当日</span>
-              <span><b data-surface="prior"></b> 上日</span>
-              <span><b data-surface="change"></b> 变化</span>
+              <span data-live-surface><b data-surface="prior"></b> 上日</span>
+              <span data-live-surface><b data-surface="change"></b> 变化</span>
               <span class="surface-oi" data-surface="oi"></span>
             </div>
           </article>

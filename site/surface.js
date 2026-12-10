@@ -7,6 +7,14 @@ const moSurface = (() => {
   const cards = document.getElementById("mo-surface-cards");
   const template = document.getElementById("mo-surface-template");
   const sourceTime = document.getElementById("mo-surface-time");
+  const slider = document.getElementById("mo-replay-slider");
+  const liveButton = document.getElementById("mo-replay-live");
+  const replayPanel = document.getElementById("mo-replay");
+  const priceStrip = document.getElementById("mo-replay-price");
+  const replayLabel = document.getElementById("mo-replay-label");
+  const minute = value => value.slice(11, 16);
+  let lastView, timeline = [], domains = new Map(), replayKey = "", chosenTime = null;
+  let prices = [], pending = 0;
   let views = [];
   let signature = "";
 
@@ -67,7 +75,8 @@ const moSurface = (() => {
     ctx.font = "11px -apple-system,sans-serif";
 
     const xLeft = 40, xRight = w - 37;
-    const minStrike = points[0].strike, maxStrike = points.at(-1).strike;
+    const minStrike = row.domain?.minStrike ?? points[0].strike;
+    const maxStrike = row.domain?.maxStrike ?? points.at(-1).strike;
     const range = Math.max(maxStrike - minStrike, 1);
     const padX = range * 0.035;
     const x = strike => xLeft + (xRight - xLeft) * (strike - minStrike + padX) / (range + 2 * padX);
@@ -75,9 +84,11 @@ const moSurface = (() => {
     const allIv = points.flatMap(point => [point.iv, point.prior_iv]).filter(value => value != null);
     if (!allIv.length) return;
 
-    const maxOi = Math.max(0, ...points.map(point => Math.max(point.call_oi ?? 0, point.put_oi ?? 0)));
+    const maxOi = row.domain?.maxOi ?? Math.max(0, ...points.map(point => Math.max(point.call_oi ?? 0, point.put_oi ?? 0)));
     const bottom = h - 20, ivTop = 16, ivBottom = maxOi ? h - 77 : bottom;
-    const low = Math.min(...allIv), high = Math.max(...allIv), pad = Math.max(0.15, (high - low) * 0.08);
+    const low = row.domain?.minIv ?? Math.min(...allIv);
+    const high = row.domain?.maxIv ?? Math.max(...allIv);
+    const pad = Math.max(0.15, (high - low) * 0.08);
     const y = value => ivBottom - (value - low + pad) * (ivBottom - ivTop) / (high - low + 2 * pad);
     labelAt(ctx, "隐波", 2, 11);
     for (let i = 0; i < 4; i += 1) {
@@ -116,8 +127,8 @@ const moSurface = (() => {
     }
     strokeCurve(ctx, points, "prior_iv", x, y, colors.prior, [4, 3]);
     strokeCurve(ctx, points, "iv", x, y, colors.today, []);
-    const indices = new Set([0, Math.round((points.length - 1) / 2), points.length - 1]);
-    for (const i of indices) labelAt(ctx, fixed(points[i].strike, 0), x(points[i].strike), h - 4, "center");
+    const ticks = row.domain ? row.domain.ticks : [minStrike, points[Math.round((points.length - 1) / 2)].strike, maxStrike];
+    for (const tick of new Set(ticks)) labelAt(ctx, fixed(tick, 0), x(tick), h - 4, "center");
 
     const point = points[model.active ?? nearest(points, row.forward)];
     if (model.active != null) {
@@ -146,6 +157,7 @@ const moSurface = (() => {
     write(card, "forward", "远期 " + fixed(row.forward));
     const dayChange = row.atm != null && row.prior_atm != null ? row.atm - row.prior_atm : null;
     write(card, "atm", row.atm == null ? "—" : fixed(row.atm, 2) + "%");
+    card.querySelector('[data-surface="atm"]').title = row.domain ? "最靠近远期价的行权价隐波" : "OpenVLab 平值隐波";
     write(card, "daychange", signed(dayChange, " pp"));
     chart.setAttribute("aria-label", code + " 理论隐波曲线与持仓。用左右方向键切换行权价");
     const model = {card, chart, row, active: null};
@@ -181,30 +193,126 @@ const moSurface = (() => {
     return model;
   }
 
-  function update(snapshot) {
-    const vendor = snapshot.option_table;
-    const surfaces = (vendor?.surfaces ?? []).filter(row => row.points?.length);
-    section.hidden = !vendor || snapshot.mode === "demo";
-    if (section.hidden) {
-      if (views.length) cards.replaceChildren();
-      views = [];
-      signature = "";
-      return;
+  function rebuildDomains(surfaces) {
+    const bounds = new Map(surfaces.map(row => [row.exp, [row.points[0].strike, row.points.at(-1).strike]]));
+    const groups = new Map();
+    for (const [, months] of timeline) {
+      for (const [exp, forward, points] of months) {
+        if (!groups.has(exp)) groups.set(exp, {strikes: new Set(), minIv: Infinity, maxIv: 0, maxOi: 0});
+        const group = groups.get(exp), allowed = bounds.get(exp);
+        for (const [strike, iv, call, put] of points) {
+          if (allowed && (strike < allowed[0] || strike > allowed[1])) continue;
+          group.strikes.add(strike);
+          group.minIv = Math.min(group.minIv, iv);
+          group.maxIv = Math.max(group.maxIv, iv);
+          group.maxOi = Math.max(group.maxOi, call ?? 0, put ?? 0);
+        }
+      }
     }
+    domains = new Map();
+    for (const [exp, group] of groups) {
+      const strikes = Array.from(group.strikes).sort((a, b) => a - b);
+      if (strikes.length < 2) continue;
+      const minStrike = strikes[0], maxStrike = strikes.at(-1);
+      domains.set(exp, {minStrike, maxStrike, minIv: group.minIv, maxIv: group.maxIv, maxOi: group.maxOi,
+        ticks: [minStrike, strikes[Math.floor(strikes.length / 2)], maxStrike]});
+    }
+  }
+
+  function replayRows(frame) {
+    const vendor = lastView.option_table;
+    const shells = new Map([...(vendor.expiries ?? []), ...(vendor.surfaces ?? [])].map(row => [row.exp, row]));
+    return frame[1].flatMap(([exp, forward, strikes]) => {
+      const domain = domains.get(exp);
+      if (!domain) return [];
+      const shell = shells.get(exp);
+      const points = strikes.filter(point => point[0] >= domain.minStrike && point[0] <= domain.maxStrike)
+        .map(([strike, iv, call_oi, put_oi]) => ({strike, iv, call_oi, put_oi}));
+      if (points.length < 2) return [];
+      const atm = points[nearest(points, forward)].iv;
+      return [{exp, expiry: shell?.expiry ?? exp, days: shell?.days, forward, atm, points, domain}];
+    });
+  }
+
+  function priceAt(stamp) {
+    const time = Date.parse(stamp);
+    const point = lastView.bars.findLast(bar => Date.parse(bar.ts) <= time);
+    return point && time - Date.parse(point.ts) <= 120_000 ? point.close : null;
+  }
+
+  function drawPriceStrip(index) {
+    const w = priceStrip.clientWidth, h = priceStrip.clientHeight;
+    if (!w || !h) return;
+    const d = devicePixelRatio || 1;
+    priceStrip.width = Math.round(w * d);
+    priceStrip.height = Math.round(h * d);
+    const ctx = priceStrip.getContext("2d");
+    ctx.scale(d, d);
+    const sampled = prices.filter(price => price != null);
+    if (!sampled.length) return;
+    const low = Math.min(...sampled), high = Math.max(...sampled);
+    const x = i => 8 + i * (w - 16) / Math.max(timeline.length - 1, 1);
+    const y = v => h - 3 - (v - low) / Math.max(high - low, 1) * (h - 6);
+    ctx.strokeStyle = "#77cee9";
+    ctx.beginPath();
+    prices.forEach((price, i) => {
+      if (price == null) return;
+      if (i && prices[i - 1] != null && Date.parse(timeline[i][0]) - Date.parse(timeline[i - 1][0]) <= 12 * 60_000) {
+        ctx.lineTo(x(i), y(price));
+      } else {
+        ctx.moveTo(x(i), y(price));
+      }
+    });
+    ctx.stroke();
+    if (prices[index] != null) mark(ctx, x(index), y(prices[index]), "#d3a5ff");
+  }
+
+  function updateControls() {
+    replayPanel.hidden = timeline.length < 2;
+    if (replayPanel.hidden) return;
+    const index = chosenTime == null ? timeline.length - 1 : timeline.findIndex(frame => frame[0] === chosenTime);
+    const current = timeline[index];
+    const market = chosenTime == null ? lastView.main?.last : prices[index];
+    slider.max = timeline.length - 1;
+    slider.value = index;
+    slider.setAttribute("aria-valuetext", (chosenTime == null ? "最新曲面" : minute(current[0])) +
+      "，IM " + fixed(market));
+    liveButton.disabled = chosenTime == null;
+    replayLabel.textContent = (chosenTime == null ? "最新曲面" : "回放 " + current[0].slice(11, 19)) +
+      "  ·  " + (lastView.main?.symbol ?? "IM") + " " + fixed(market);
+    document.getElementById("mo-replay-first").textContent = minute(timeline[0][0]);
+    document.getElementById("mo-replay-last").textContent = minute(timeline.at(-1)[0]);
+    document.getElementById("mo-replay-count").textContent = timeline.length + " 个采样点";
+    drawPriceStrip(index);
+  }
+
+  function display() {
+    const vendor = lastView.option_table;
+    const live = (vendor?.surfaces ?? []).filter(row => row.points?.length);
+    const frame = timeline.find(item => item[0] === chosenTime);
+    const surfaces = frame ? replayRows(frame) : live;
+    section.classList.toggle("surface-playing", Boolean(frame));
+    document.getElementById("mo-replay-legend").textContent = frame ? "归档隐波" : "当日理论隐波";
+    updateControls();
     if (!surfaces.length) {
-      sourceTime.textContent = "等待 OpenVLab 曲面";
+      sourceTime.textContent = frame ? "该时刻没有可用的曲面切片" : "等待 OpenVLab 曲面";
       if (views.length) cards.replaceChildren();
       views = [];
       signature = "";
       return;
     }
-    const start = surfaces.map(row => row.asof).sort().at(-1);
-    const prior = surfaces[0].prior_date;
-    const old = Date.now() - Date.parse(start) > 10 * 60_000;
-    sourceTime.textContent = (old ? "上一份曲面 " : "曲面 ") + start.slice(0, 10) + " " + start.slice(11, 19) +
-      (prior ? " · 上日 " + prior : "");
-    const main = snapshot.main?.symbol ?? "";
-    const key = main + "|" + surfaces.map(row => row.exp + "/" + row.asof).join("|");
+    if (frame) {
+      sourceTime.textContent = "OpenVLab 回放 · " + frame[0].slice(0, 10) + " " + frame[0].slice(11, 19);
+    } else {
+      const start = surfaces.map(row => row.asof).sort().at(-1);
+      const prior = surfaces[0].prior_date;
+      const old = Date.now() - Date.parse(start) > 10 * 60_000;
+      sourceTime.textContent = (old ? "上一份曲面 " : "曲面 ") + start.slice(0, 10) + " " + start.slice(11, 19) +
+        (prior ? " · 上日 " + prior : "");
+    }
+    const main = lastView.main?.symbol ?? "";
+    const key = frame ? main + "|replay|" + frame[0] + "|" + replayKey
+      : main + "|" + surfaces.map(row => row.exp + "/" + row.asof).join("|");
     if (key === signature) return;
     signature = key;
     views = surfaces.map(row => build(row, main));
@@ -212,5 +320,49 @@ const moSurface = (() => {
     views.forEach(draw);
   }
 
-  return {update, resize: () => views.forEach(draw)};
+  function update(snapshot) {
+    const vendor = snapshot.option_table;
+    section.hidden = !vendor || snapshot.mode === "demo";
+    if (section.hidden) {
+      if (views.length) cards.replaceChildren();
+      views = [];
+      timeline = [];
+      replayKey = signature = "";
+      chosenTime = null;
+      return;
+    }
+    lastView = snapshot;
+    timeline = vendor.surface_replay?.frames ?? [];
+    if (chosenTime && !timeline.some(frame => frame[0] === chosenTime)) chosenTime = null;
+    const curves = (vendor.surfaces ?? []).filter(row => row.points?.length);
+    const key = timeline.map(frame => frame[0]).join("|") + "|" +
+      curves.map(row => row.exp + "/" + row.points[0].strike + "/" + row.points.at(-1).strike).join("|");
+    if (key !== replayKey) {
+      replayKey = key;
+      rebuildDomains(curves);
+    }
+    prices = timeline.map(frame => priceAt(frame[0]));
+    display();
+  }
+
+  function redrawReplay() {
+    if (pending) return;
+    pending = requestAnimationFrame(() => {
+      pending = 0;
+      if (lastView && !section.hidden) display();
+    });
+  }
+  slider.addEventListener("input", () => {
+    chosenTime = timeline[Number(slider.value)]?.[0] ?? null;
+    redrawReplay();
+  });
+  liveButton.addEventListener("click", () => {
+    chosenTime = null;
+    redrawReplay();
+  });
+
+  return {update, resize: () => {
+    views.forEach(draw);
+    if (lastView && !section.hidden) updateControls();
+  }};
 })();

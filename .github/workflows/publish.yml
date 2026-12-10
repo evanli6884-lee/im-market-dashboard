@@ -33,12 +33,20 @@ jobs:
           import gzip
           import io
           import json
+          import lzma
           import os
 
           payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["client_payload"]
           compressed = base64.b64decode(payload["snapshot"], validate=True)
-          with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as stream:
-              content = stream.read(512_001)
+          compression = payload.get("compression", "gzip")
+          if compression == "xz":
+              with lzma.LZMAFile(io.BytesIO(compressed)) as stream:
+                  content = stream.read(512_001)
+          elif compression == "gzip":
+              with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as stream:
+                  content = stream.read(512_001)
+          else:
+              raise SystemExit("Unsupported snapshot compression")
           if len(content) > 512_000:
               raise SystemExit("Snapshot exceeds size limit")
           snapshot = json.loads(content)
