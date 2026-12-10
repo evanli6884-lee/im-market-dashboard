@@ -36,7 +36,7 @@ function table(id, rows, columns) {
 }
 function paint(v) {
   view = v;
-  const s = v.state, m = v.main, b = v.breadth, term = v.surface;
+  const s = v.state, m = v.main, b = v.breadth, surface = v.surface;
   const stale = Date.now() - Date.parse(v.asof) > 10 * 60 * 1000;
   put("mode", stale ? "上一份行情快照" : "行情快照");
   put("asof", v.asof.slice(0, 10) + " " + v.asof.slice(11, 19) + " 北京时间");
@@ -52,7 +52,7 @@ function paint(v) {
   put("oi-day", "日增仓 " + signed(m?.oi_day, " 手", 0));
   put("width", percent(b.up_share));
   put("width-count", b.count == null ? "等待成分数据" : "覆盖 " + b.count + " / " + b.expected);
-  const nearTerm = term.find(r => r.expiry === v.primary_expiry);
+  const nearTerm = surface.find(r => r.expiry === v.primary_expiry);
   put("iv", percent(nearTerm?.atm));
   put("skew", "25Δ Put–Call " + pp(nearTerm?.rr));
   put("state", s.label);
@@ -71,7 +71,7 @@ function paint(v) {
   table("relative", v.relative.map(r => [r.product, r.symbol, [signed(r.return, "%"), r.return], [signed(r.vs_im, " pp"), r.vs_im]]), 4);
   table("basis", v.basis.map(r => [r.symbol, r.fresh ? fixed(r.last) : "过期", signed(r.basis, " 点", 1),
     signed(r.annualized, "%"), r.fresh ? signed(r.oi_day, "", 0) : "—", percent(r.share)]), 6);
-  table("surface", term.map(r => [r.expiry, percent(r.atm), pp(r.put_skew), pp(r.call_skew), pp(r.rr)]), 5);
+  table("surface", surface.map(r => [r.expiry, percent(r.atm), pp(r.put_skew), pp(r.call_skew), pp(r.rr)]), 5);
   const roll = v.roll;
   put("roll", roll ? (roll.possible ? "可能移仓 · " : "近次月变化 · ") + roll.near + " " +
     signed(roll.near_delta, " 手", 0) + " / " + roll.next + " " +
