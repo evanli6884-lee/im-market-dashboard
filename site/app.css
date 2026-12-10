@@ -32,3 +32,26 @@ main.shell{padding-top:19px;padding-bottom:30px}.replay{background:#1c2634;borde
 .ov-summary table{min-width:610px}
 .intraday-legend{display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center}
 #bar-iv{color:#d3a5ff}
+.mo-surface{grid-column:1 / -1}
+.mo-surface-heading{align-items:flex-start;flex-wrap:wrap}
+.mo-surface-heading .meta{margin-top:4px}
+.surface-legend{display:flex;flex-wrap:wrap;gap:5px 13px;font-size:11px}
+.surface-legend span::before{display:inline-block;margin-right:5px;vertical-align:middle;content:"";width:11px;border-top:2px solid currentColor}
+.surface-legend .surface-prior::before,.surface-legend .surface-forward::before{border-top-style:dashed}
+.surface-today{color:#d3a5ff}.surface-prior{color:#9aaabf}.surface-forward{color:#77cee9}
+.surface-call{color:#ee8390}.surface-put{color:#64cba9}
+.surface-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.surface-card{min-width:0;padding:9px;border:1px solid var(--border);border-radius:7px;background:#0f1825}
+.surface-card.surface-current{border-color:#5a789a}
+.surface-card-heading{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;margin:0 1px 4px}
+.surface-card-heading h3{margin:0 0 3px;color:var(--text);font-size:14px}
+.surface-quote{text-align:right;white-space:nowrap}
+.surface-quote b{font-size:14px;color:#d3a5ff;margin-right:6px}
+.surface-card canvas{height:206px;cursor:crosshair;touch-action:pan-y}
+.surface-card canvas:focus-visible{outline:1px solid var(--blue);outline-offset:2px}
+.surface-read{min-height:39px;display:flex;flex-wrap:wrap;gap:3px 9px;border-top:1px solid var(--border);padding-top:6px;font-size:11px;color:var(--dim);line-height:1.4}
+.surface-read b{font-weight:600;color:var(--text)}
+.surface-read [data-surface="today"]{color:#d3a5ff}
+.surface-oi{flex-basis:100%;font-size:10px}
+@media(max-width:1020px){.surface-cards{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:650px){.surface-cards{grid-template-columns:1fr}.surface-card canvas{height:192px}}

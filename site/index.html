@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IM 盘中行情快照</title>
-  <link rel="stylesheet" href="./app.css?v=4">
+  <link rel="stylesheet" href="./app.css?v=5">
   <script src="./intraday.js?v=2" defer></script>
   <script src="./volatility.js?v=1" defer></script>
-  <script src="./app.js?v=5" defer></script>
+  <script src="./surface.js?v=1" defer></script>
+  <script src="./app.js?v=6" defer></script>
 </head>
 <body>
   <header class="top">
@@ -82,6 +83,32 @@
         <div class="scroll"><table><thead><tr><th>到期</th><th>ATM IV</th><th>Put Skew</th><th>Call Skew</th><th>Put–Call</th></tr></thead><tbody id="surface"></tbody></table></div>
       </section>
 
+      <section id="mo-surface" class="panel mo-surface" hidden>
+        <div class="heading mo-surface-heading">
+          <div><h2>MO 隐波曲面</h2><p class="meta" id="mo-surface-time">等待 OpenVLab 曲面</p></div>
+          <div class="surface-legend" aria-label="曲面图例">
+            <span class="surface-today">当日理论隐波</span><span class="surface-prior">上日</span>
+            <span class="surface-forward">远期</span><span class="surface-call">认购持仓</span><span class="surface-put">认沽持仓</span>
+          </div>
+        </div>
+        <div id="mo-surface-cards" class="surface-cards"></div>
+        <template id="mo-surface-template">
+          <article class="surface-card">
+            <header class="surface-card-heading">
+              <div><h3 data-surface="name"></h3><p class="meta" data-surface="expiry"></p></div>
+              <div class="surface-quote"><span class="meta" data-surface="forward"></span><div><b data-surface="atm">—</b><span data-surface="daychange" class="meta"></span></div></div>
+            </header>
+            <canvas tabindex="0" role="img"></canvas>
+            <div class="surface-read">
+              <span><b data-surface="strike"></b> 行权价</span>
+              <span><b data-surface="today"></b> 当日</span>
+              <span><b data-surface="prior"></b> 上日</span>
+              <span><b data-surface="change"></b> 变化</span>
+              <span class="surface-oi" data-surface="oi"></span>
+            </div>
+          </article>
+        </template>
+      </section>
       <section id="ov-panel" class="panel ov-panel" hidden>
         <div class="heading">
           <h2>OpenVLab · MO 分月波动率</h2>

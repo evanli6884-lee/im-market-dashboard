@@ -97,6 +97,7 @@ function paint(v) {
   gamma();
   term(surface);
   openvlabVolatility.update(v);
+  moSurface.update(v);
 }
 function canvas(id) {
   const c = $(id), w = c.clientWidth, h = c.clientHeight, d = window.devicePixelRatio || 1;
@@ -160,6 +161,7 @@ function drawAll(){
   intraday.draw();
   gamma();
   term(displayedSurface(view));
+  moSurface.resize();
 }
 async function refresh(){
   const job=++requestNumber;
