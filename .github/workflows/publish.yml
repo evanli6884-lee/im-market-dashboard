@@ -1,0 +1,62 @@
+name: Publish IM market snapshot
+run-name: IM snapshot ${{ github.event.client_payload.asof }}
+
+on:
+  repository_dispatch:
+    types: [im-market-snapshot]
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Validate and write snapshot
+        run: |
+          python3 - <<'PY'
+          from datetime import datetime, timezone
+          from pathlib import Path
+          import base64
+          import gzip
+          import io
+          import json
+          import os
+
+          payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["client_payload"]
+          compressed = base64.b64decode(payload["snapshot"], validate=True)
+          with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as stream:
+              content = stream.read(512_001)
+          if len(content) > 512_000:
+              raise SystemExit("Snapshot exceeds size limit")
+          snapshot = json.loads(content)
+          asof = datetime.fromisoformat(snapshot["asof"])
+          age = (datetime.now(timezone.utc) - asof).total_seconds()
+          if snapshot["asof"] != payload["asof"] or not -5 <= age <= 600:
+              raise SystemExit("Snapshot timestamp is stale or invalid")
+          if snapshot["mode"] != "live" or not snapshot["eligible"] or not snapshot["main"]["fresh"]:
+              raise SystemExit("Expected a fresh trading-session snapshot")
+          Path("site/snapshot.json").write_bytes(content)
+          PY
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+          retention-days: 1
+      - name: Deploy Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
