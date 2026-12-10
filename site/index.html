@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IM 盘中行情快照</title>
-  <link rel="stylesheet" href="./app.css">
-  <script src="./app.js" defer></script>
+  <link rel="stylesheet" href="./app.css?v=2">
+  <script src="./intraday.js?v=1" defer></script>
+  <script src="./app.js?v=2" defer></script>
 </head>
 <body>
   <header class="top">
@@ -24,9 +25,24 @@
     </section>
     <div class="grid">
       <section class="panel chart-panel">
-        <div class="heading"><h2>IM 分钟线</h2><div class="legend"><span id="im-vwap"></span><span class="price-key">K线</span><span class="vwap-key">VWAP</span><span>成交量 / 持仓</span></div></div>
-        <canvas id="candle" role="img" aria-label="IM 分钟K线、成交量、持仓和日内 VWAP"></canvas>
-        <p id="bar-read" class="caption">等待分钟线</p>
+        <div class="heading intraday-heading">
+          <h2>IM 价格、成交量与持仓</h2>
+          <div id="chart-ranges" class="chart-controls" role="group" aria-label="图表时段">
+            <button type="button" data-range="30" aria-pressed="false">30 分钟</button>
+            <button type="button" data-range="60" aria-pressed="false">60 分钟</button>
+            <button type="button" data-range="0" aria-pressed="true">全天</button>
+          </div>
+        </div>
+        <div class="chart-readout" aria-label="所选分钟读数">
+          <div><span>时间</span><b id="bar-time">—</b></div>
+          <div><span>收盘</span><b id="bar-close">—</b></div>
+          <div><span>较上分钟</span><b id="bar-price-delta">—</b></div>
+          <div><span>成交量 / 手</span><b id="bar-volume">—</b></div>
+          <div><span>持仓 / 手</span><b id="bar-oi">—</b></div>
+          <div><span>较上分钟</span><b id="bar-oi-delta">—</b></div>
+        </div>
+        <canvas id="candle" tabindex="0" role="img" aria-label="IM 分钟K线、成交量、持仓。左右方向键移动分钟光标"></canvas>
+        <div class="intraday-caption"><p id="bar-read" class="caption">等待分钟线</p><span id="im-vwap" class="meta"></span></div>
       </section>
       <section class="panel judgment">
         <div class="heading"><h2>盘中判断</h2><span class="tag" id="confidence">—</span></div>
@@ -37,11 +53,16 @@
         <div id="model-box" hidden><h3>AI 解读 <time id="model-time"></time></h3><p id="model"></p></div>
         <div class="events"><h3>当前异常</h3><ul id="events"></ul></div>
       </section>
-      <section class="panel">
-        <div class="heading"><h2>MO Gamma 结构</h2><div class="actions"><label for="expiry" class="sr-only">到期日</label><select id="expiry"></select><a href="https://www.openvlab.cn/" target="_blank" rel="noopener noreferrer">打开 OpenVLab ↗</a></div></div>
-        <div class="gamma-values"><div><span>净 GEX</span><b id="net">—</b></div><div><span>Gamma Flip</span><b id="flip">—</b></div><div><span>Call 墙</span><b id="call">—</b></div><div><span>Put 墙</span><b id="put">—</b></div></div>
-        <canvas id="gamma" role="img" aria-label="按行权价画出的 Call 和 Put GEX"></canvas>
-        <p id="gamma-note" class="caption">等待有效期权数据</p>
+      <section class="panel basis-panel">
+        <div class="heading"><h2>IM 基差与移仓</h2><span class="meta" id="spot">中证1000现货 —</span></div>
+        <div class="scroll"><table><thead><tr><th>合约</th><th>最新价</th><th>基差</th><th>年化</th><th>日增仓</th><th>持仓占比</th></tr></thead><tbody id="basis"></tbody></table></div>
+        <p id="roll" class="caption">等待近月及次月同日数据</p>
+        <div class="basis-heading">
+          <div><h3>盘中基差曲线</h3><span class="meta">期货减现货 · 同分钟收盘价 · 点</span></div>
+          <div id="basis-contracts" class="chart-controls" role="group" aria-label="选择基差合约"></div>
+        </div>
+        <canvas id="basis-chart" tabindex="0" role="img" aria-label="IM 各月份基差曲线。左右方向键移动分钟光标"></canvas>
+        <p id="basis-read" class="caption">等待同分钟期货和现货</p>
       </section>
       <section class="panel">
         <div class="heading"><h2>同期限相对强弱</h2><span class="meta">相对前收 · 相对 IM</span></div>
@@ -49,9 +70,10 @@
         <h3>市场宽度</h3><div id="breadth-bar" class="breadth" aria-hidden="true"><span></span><span></span><span></span></div><p class="caption" id="breadth-note">等待成分股统计</p>
       </section>
       <section class="panel">
-        <div class="heading"><h2>IM 基差与移仓</h2><span class="meta" id="spot">中证1000现货 —</span></div>
-        <div class="scroll"><table><thead><tr><th>合约</th><th>最新价</th><th>基差</th><th>年化</th><th>日增仓</th><th>持仓占比</th></tr></thead><tbody id="basis"></tbody></table></div>
-        <p id="roll" class="caption">等待近月及次月同日数据</p>
+        <div class="heading"><h2>MO Gamma 结构</h2><div class="actions"><label for="expiry" class="sr-only">到期日</label><select id="expiry"></select><a href="https://www.openvlab.cn/" target="_blank" rel="noopener noreferrer">打开 OpenVLab ↗</a></div></div>
+        <div class="gamma-values"><div><span>净 GEX</span><b id="net">—</b></div><div><span>Gamma Flip</span><b id="flip">—</b></div><div><span>Call 墙</span><b id="call">—</b></div><div><span>Put 墙</span><b id="put">—</b></div></div>
+        <canvas id="gamma" role="img" aria-label="按行权价画出的 Call 和 Put GEX"></canvas>
+        <p id="gamma-note" class="caption">等待有效期权数据</p>
       </section>
       <section class="panel">
         <div class="heading"><h2>MO 隐波期限结构</h2><span class="meta">25Δ Skew · 相对 ATM</span></div>

@@ -1,0 +1,296 @@
+"use strict";
+
+const intraday = (() => {
+  const seriesColors = ["#64cbe8", "#f5c875", "#c39dff", "#85d8a8"];
+  const gridColor = "#293a50";
+  const cursorColor = "#a4bee0";
+  let allBars = new Map();
+  let series = [];
+  let timestamps = [];
+  let visible = [];
+  let selected = new Set();
+  let cursor = null;
+  let range = 0;
+  let frame = 0;
+
+  function plot(id) {
+    const result = canvas(id);
+    const left = 8;
+    const right = Math.max(left + 1, result.w - 57);
+    const step = (right - left) / Math.max(1, visible.length);
+    return {...result, left, right, step, x: index => left + (index + 0.5) * step};
+  }
+
+  function axis(chart, top, bottom, min, max, ticks, format) {
+    const {ctx, left, right} = chart;
+    const y = value => bottom - (value - min) / (max - min) * (bottom - top);
+    for (let j = 0; j < ticks; j += 1) {
+      const value = min + (max - min) * j / (ticks - 1);
+      line(ctx, left, y(value), right, y(value), gridColor);
+      label(ctx, format(value), right + 4, y(value) + 4);
+    }
+    return y;
+  }
+
+  function extent(values, padMin) {
+    const low = Math.min(...values), high = Math.max(...values);
+    const pad = Math.max((high - low) * 0.08, padMin);
+    return [low - pad, high + pad];
+  }
+
+  function spaced(index) {
+    return index > 0 && Date.parse(visible[index]) - Date.parse(visible[index - 1]) !== 60_000;
+  }
+
+  function trace(chart, values, y, color) {
+    const {ctx, x} = chart;
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.6;
+    let previous = null;
+    values.forEach((value, index) => {
+      if (value != null) {
+        if (previous == null || spaced(index)) ctx.moveTo(x(index), y(value));
+        else ctx.lineTo(x(index), y(value));
+      }
+      previous = value;
+    });
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  }
+
+  function finish(chart, idx, top, bottom) {
+    const {ctx, w, h, left, right, x} = chart;
+    const ticks = new Set([0, Math.floor((visible.length - 1) / 3),
+      Math.floor(2 * (visible.length - 1) / 3), visible.length - 1]);
+    let lastEnd = -Infinity;
+    for (const i of ticks) {
+      const at = Math.min(w - 37, Math.max(1, x(i) - 13));
+      if (at > lastEnd + 6) {
+        label(ctx, clock(visible[i]), at, h - 4);
+        lastEnd = at + 29;
+      }
+    }
+    if (idx < 0) return;
+    ctx.setLineDash([3, 4]);
+    line(ctx, x(idx), top, x(idx), bottom, cursorColor);
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#2b4362";
+    const at = Math.max(left, Math.min(right - 38, x(idx) - 19));
+    ctx.fillRect(at, bottom + 3, 38, 16);
+    label(ctx, clock(visible[idx]), at + 4, bottom + 15, "#eaf2ff");
+  }
+
+  function dot(chart, i, y, value, color) {
+    if (i < 0 || value == null) return;
+    chart.ctx.fillStyle = color;
+    chart.ctx.beginPath();
+    chart.ctx.arc(chart.x(i), y(value), 3, 0, Math.PI * 2);
+    chart.ctx.fill();
+  }
+
+  function charts(idx) {
+    const chart = plot("candle");
+    const {ctx, w, h, left, right, step, x} = chart;
+    const bars = visible.map(ts => allBars.get(ts));
+    const valid = bars.filter(Boolean);
+    if (!valid.length) {
+      empty(ctx, w, h, "等待有效分钟线");
+      return;
+    }
+
+    const bottom = h - 22;
+    const priceTop = 16, priceBottom = Math.round(h * 0.55);
+    const volTop = priceBottom + 23, volBottom = Math.round(h * 0.76);
+    const oiTop = volBottom + 22;
+    const prices = valid.flatMap(b => b.vwap == null ? [b.low, b.high] : [b.low, b.high, b.vwap]);
+    const [low, high] = extent(prices, 0.5);
+    const yPrice = axis(chart, priceTop, priceBottom, low, high, 5, n => fixed(n, 1));
+    const yVol = axis(chart, volTop, volBottom, 0, Math.max(1, ...valid.map(b => b.volume)), 2, n => fixed(n, 0));
+
+    label(ctx, "价格 · 点", left, 10);
+    label(ctx, "成交量 · 手", left, volTop - 8);
+    label(ctx, "持仓 · 手", left, oiTop - 8);
+    line(ctx, left, priceBottom + 6, right, priceBottom + 6);
+    line(ctx, left, volBottom + 5, right, volBottom + 5);
+
+    bars.forEach((bar, i) => {
+      if (!bar) return;
+      const color = bar.close >= bar.open ? "#ff7986" : "#67d2ac";
+      const width = Math.max(1, Math.min(step * 0.65, 10));
+      line(ctx, x(i), yPrice(bar.high), x(i), yPrice(bar.low), color);
+      ctx.fillStyle = color;
+      ctx.fillRect(x(i) - width / 2, Math.min(yPrice(bar.open), yPrice(bar.close)),
+        width, Math.max(1, Math.abs(yPrice(bar.open) - yPrice(bar.close))));
+      ctx.globalAlpha = 0.65;
+      ctx.fillRect(x(i) - width / 2, yVol(bar.volume), width, volBottom - yVol(bar.volume));
+      ctx.globalAlpha = 1;
+    });
+    trace(chart, bars.map(bar => bar?.vwap), yPrice, "#f5c875");
+
+    const oi = valid.map(bar => bar.oi).filter(value => value != null);
+    if (oi.length) {
+      const [min, max] = extent(oi, 1);
+      const yOi = axis(chart, oiTop, bottom, min, max, 2, n => fixed(n, 0));
+      trace(chart, bars.map(bar => bar?.oi), yOi, "#91bcff");
+      dot(chart, idx, yOi, bars[idx]?.oi, "#91bcff");
+    } else {
+      label(ctx, "暂无持仓数据", left, bottom);
+    }
+    finish(chart, idx, priceTop, bottom);
+    dot(chart, idx, yPrice, bars[idx]?.close, "#eaf2ff");
+  }
+
+  function basisChart(idx) {
+    const chart = plot("basis-chart");
+    const {ctx, w, h, left, right} = chart;
+    const active = series.filter(row => selected.has(row.symbol));
+    const values = active.map(row => visible.map(ts => row.points.get(ts)));
+    const finite = values.flat().filter(value => value != null);
+    if (!finite.length) {
+      const message = !series.length ? "等待期货和现货的同分钟收盘价"
+        : !active.length ? "选择合约以显示基差" : "当前时段暂无已对齐基差";
+      empty(ctx, w, h, message);
+      return;
+    }
+    let [min, max] = extent(finite, 1);
+    const margin = (max - min) * 0.15;
+    if (min > 0 && min < margin) min = 0;
+    if (max < 0 && max > -margin) max = 0;
+    const top = 14, bottom = h - 22;
+    const y = axis(chart, top, bottom, min, max, 4, n => fixed(n, 1));
+    if (min <= 0 && max >= 0) line(ctx, left, y(0), right, y(0), "#70839a");
+    active.forEach((item, i) => {
+      trace(chart, values[i], y, item.color);
+      dot(chart, idx, y, values[i][idx], item.color);
+    });
+    finish(chart, idx, top, bottom);
+  }
+
+  function showValues(ts) {
+    const bar = allBars.get(ts);
+    const before = bar && allBars.get(visibleDateBefore(bar.ts));
+    const change = (now, prior) => now == null || prior == null ? null : now - prior;
+    const priceChange = change(bar?.close, before?.close);
+    const oiChange = change(bar?.oi, before?.oi);
+    put("bar-time", ts ? clock(ts) : "—");
+    put("bar-close", fixed(bar?.close, 1));
+    put("bar-price-delta", signed(priceChange, " 点", 1), priceChange);
+    put("bar-volume", fixed(bar?.volume, 0));
+    put("bar-oi", fixed(bar?.oi, 0));
+    put("bar-oi-delta", signed(oiChange, " 手", 0), oiChange);
+    put("bar-read", bar ? "开 " + fixed(bar.open) + " · 高 " + fixed(bar.high) +
+      " · 低 " + fixed(bar.low) + " · VWAP " + fixed(bar.vwap) : "等待分钟线");
+    const active = series.filter(row => selected.has(row.symbol));
+    const readout = ts && active.length
+      ? clock(ts) + " · " + active.map(row => row.symbol + " " + signed(row.points.get(ts), " 点", 1)).join(" ｜ ")
+      : "期货分钟收盘价减中证1000现货同分钟收盘价";
+    put("basis-read", readout);
+  }
+
+  function visibleDateBefore(ts) {
+    const i = timestamps.indexOf(ts);
+    if (i <= 0) return null;
+    const prior = timestamps[i - 1];
+    return Date.parse(ts) - Date.parse(prior) === 60_000 ? prior : null;
+  }
+
+  function draw() {
+    const i = visible.indexOf(cursor);
+    charts(i);
+    basisChart(i);
+    showValues(visible[i] ?? visible.at(-1));
+  }
+
+  function queueDraw() {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      draw();
+    });
+  }
+
+  function applyRange() {
+    visible = range ? timestamps.slice(-range) : timestamps;
+    if (!visible.includes(cursor)) cursor = null;
+    draw();
+  }
+
+  function setupLegend() {
+    const legend = $("basis-contracts");
+    const buttons = series.map(row => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = row.symbol;
+      button.style.setProperty("--series-color", row.color);
+      button.setAttribute("aria-pressed", selected.has(row.symbol));
+      button.addEventListener("click", () => {
+        if (selected.has(row.symbol)) selected.delete(row.symbol);
+        else selected.add(row.symbol);
+        button.setAttribute("aria-pressed", selected.has(row.symbol));
+        draw();
+      });
+      return button;
+    });
+    legend.replaceChildren(...buttons);
+  }
+
+  function update(view) {
+    allBars = new Map(view.bars.map(bar => [bar.ts, bar]));
+    const previous = series.map(row => row.symbol).join(",");
+    series = (view.basis_series ?? []).map((row, index) => ({
+      symbol: row.symbol, points: new Map(row.points), color: seriesColors[index % seriesColors.length]
+    }));
+    if (previous !== series.map(row => row.symbol).join(",")) {
+      const retained = series.filter(row => selected.has(row.symbol));
+      selected = new Set((retained.length ? retained : series.slice(0, 2)).map(row => row.symbol));
+      setupLegend();
+    }
+    const keys = new Set(allBars.keys());
+    series.forEach(row => row.points.forEach((_, ts) => keys.add(ts)));
+    timestamps = Array.from(keys).sort();
+    applyRange();
+  }
+
+  document.getElementById("chart-ranges").addEventListener("click", event => {
+    const button = event.target.closest("button[data-range]");
+    if (!button) return;
+    range = Number(button.dataset.range);
+    for (const other of document.querySelectorAll("#chart-ranges button")) {
+      other.setAttribute("aria-pressed", other === button);
+    }
+    applyRange();
+  });
+
+  for (const id of ["candle", "basis-chart"]) {
+    const element = document.getElementById(id);
+    function aim(event) {
+      if (!visible.length) return;
+      const pixels = event.clientX - element.getBoundingClientRect().left;
+      const ratio = (pixels - 8) / Math.max(element.clientWidth - 65, 1);
+      const index = Math.max(0, Math.min(visible.length - 1, Math.floor(ratio * visible.length)));
+      if (cursor !== visible[index]) {
+        cursor = visible[index];
+        queueDraw();
+      }
+    }
+    element.addEventListener("pointermove", aim);
+    element.addEventListener("pointerdown", aim);
+    element.addEventListener("pointerleave", event => {
+      if (event.pointerType !== "mouse") return;
+      cursor = null;
+      queueDraw();
+    });
+    element.addEventListener("keydown", event => {
+      if (!visible.length || !["ArrowLeft", "ArrowRight", "Escape"].includes(event.key)) return;
+      event.preventDefault();
+      if (event.key === "Escape") cursor = null;
+      else {
+        const i = cursor ? visible.indexOf(cursor) : visible.length - 1;
+        cursor = visible[Math.max(0, Math.min(visible.length - 1, i + (event.key === "ArrowLeft" ? -1 : 1)))];
+      }
+      queueDraw();
+    });
+  }
+  return {update, draw};
+})();
