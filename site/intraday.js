@@ -291,11 +291,19 @@ const intraday = (() => {
     const top = 14, bottom = h - 22;
     const y = axis(chart, top, bottom, min, max, 4, n => fixed(n, 1));
     if (min <= 0 && max >= 0) line(ctx, left, y(0), right, y(0), color("axis-zero"));
+    const marks = [];
     active.forEach((item, i) => {
-      trace(chart, values[i], y, color(item.color));
-      dot(chart, idx, y, values[i][idx], color(item.color));
+      const points = values[i], ink = color(item.color);
+      trace(chart, points, y, ink);
+      dot(chart, idx, y, points[idx], ink);
+      const last = points.findLastIndex(value => value != null);
+      if (last >= 0) {
+        const value = points[last];
+        marks.push({x: chart.x(last), y: y(value), text: signed(value, "", 1), color: ink});
+      }
     });
     finish(chart, idx, top, bottom);
+    markLatest(chart, marks, top, bottom);
   }
 
   function showValues(ts) {
