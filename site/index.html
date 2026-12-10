@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IM 盘中行情快照</title>
-  <link rel="stylesheet" href="./app.css?v=7">
+  <link rel="stylesheet" href="./app.css?v=8">
   <script src="./intraday.js?v=2" defer></script>
-  <script src="./volatility.js?v=2" defer></script>
-  <script src="./surface.js?v=2" defer></script>
-  <script src="./app.js?v=6" defer></script>
+  <script src="./volatility.js?v=3" defer></script>
+  <script src="./surface.js?v=3" defer></script>
+  <script src="./app.js?v=7" defer></script>
 </head>
 <body>
   <header class="top">
@@ -109,7 +109,7 @@
             <div class="surface-replay-ticks"><span id="mo-replay-first"></span><span id="mo-replay-count"></span><span id="mo-replay-last"></span></div>
           </div>
           <div class="surface-legend" aria-label="曲面图例">
-            <span class="surface-today" id="mo-replay-legend">当日理论隐波</span><span class="surface-prior" data-live-surface>上日</span>
+            <span class="surface-today" id="mo-replay-legend">当日理论隐波</span><span class="surface-prior">上日</span>
             <span class="surface-forward">远期</span><span class="surface-call">认购持仓</span><span class="surface-put">认沽持仓</span>
           </div>
         </div>
@@ -124,24 +124,12 @@
             <div class="surface-read">
               <span><b data-surface="strike"></b> 行权价</span>
               <span><b data-surface="today"></b> 当日</span>
-              <span data-live-surface><b data-surface="prior"></b> 上日</span>
-              <span data-live-surface><b data-surface="change"></b> 变化</span>
+              <span><b data-surface="prior"></b> 上日</span>
+              <span><b data-surface="change"></b> 变化</span>
               <span class="surface-oi" data-surface="oi"></span>
             </div>
           </article>
         </template>
-      </section>
-      <section id="ov-panel" class="panel ov-panel" hidden>
-        <div class="heading">
-          <h2>OpenVLab · MO 分月波动率</h2>
-          <a class="meta" href="https://www.openvlab.cn/volatility/analysis/IM" target="_blank" rel="noopener noreferrer">原站波动率 ↗</a>
-        </div>
-        <div class="scroll ov-summary">
-          <table aria-label="OpenVLab MO 分月波动率">
-            <thead><tr><th>到期日</th><th>平值隐波</th><th>隐波日差</th><th>偏度</th><th>25Δ Put–Call</th><th>接口日期</th><th>读取时间（北京）</th></tr></thead>
-            <tbody id="ov-vol-body"></tbody>
-          </table>
-        </div>
       </section>
     </div>
   </main>

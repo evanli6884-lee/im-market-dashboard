@@ -28,8 +28,6 @@ main.shell{padding-top:19px;padding-bottom:30px}.replay{background:#1c2634;borde
 @media(max-width:950px){.chart-panel{order:-2}.basis-panel{order:-1}}
 @media(max-width:550px){.chart-readout{grid-template-columns:repeat(3,minmax(0,1fr))}#candle{height:294px}#basis-chart{height:165px}}
 
-.ov-panel{grid-column:1 / -1}
-.ov-summary table{min-width:610px}
 .intraday-legend{display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center}
 #bar-iv{color:#d3a5ff}
 .mo-surface{grid-column:1 / -1}
@@ -83,5 +81,5 @@ main.shell{padding-top:19px;padding-bottom:30px}.replay{background:#1c2634;borde
 #mo-replay-price{height:17px}
 #mo-replay-slider{width:100%;margin:0;accent-color:#bb9aec;cursor:ew-resize;height:16px}
 .surface-replay-ticks{font-size:10px;color:var(--dim)}
-.surface-playing [data-live-surface]{display:none}
+.surface-playing [data-surface="daychange"]{display:none}
 @media(max-width:900px){.mo-surface-heading .surface-replay{order:3;flex-basis:100%;max-width:none}}

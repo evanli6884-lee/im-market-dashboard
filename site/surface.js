@@ -14,6 +14,7 @@ const moSurface = (() => {
   const replayLabel = document.getElementById("mo-replay-label");
   const minute = value => value.slice(11, 16);
   let lastView, timeline = [], domains = new Map(), replayKey = "", chosenTime = null;
+  let priorCurves = new Map(), baselineDay = null;
   let prices = [], pending = 0;
   let views = [];
   let signature = "";
@@ -66,6 +67,7 @@ const moSurface = (() => {
     if (section.hidden) return;
     const {chart, row, card} = model;
     const {points} = row;
+    const baseline = row.baseline ?? points;
     const w = chart.clientWidth, h = chart.clientHeight, d = devicePixelRatio || 1;
     if (w < 120 || h < 100) return;
     chart.width = Math.round(w * d);
@@ -81,7 +83,7 @@ const moSurface = (() => {
     const padX = range * 0.035;
     const x = strike => xLeft + (xRight - xLeft) * (strike - minStrike + padX) / (range + 2 * padX);
     model.x = x;
-    const allIv = points.flatMap(point => [point.iv, point.prior_iv]).filter(value => value != null);
+    const allIv = [...points.map(point => point.iv), ...baseline.map(point => point.prior_iv)].filter(value => value != null);
     if (!allIv.length) return;
 
     const maxOi = row.domain?.maxOi ?? Math.max(0, ...points.map(point => Math.max(point.call_oi ?? 0, point.put_oi ?? 0)));
@@ -125,7 +127,7 @@ const moSurface = (() => {
       line(ctx, forwardX, ivTop, forwardX, bottom, colors.forward);
       ctx.setLineDash([]);
     }
-    strokeCurve(ctx, points, "prior_iv", x, y, colors.prior, [4, 3]);
+    strokeCurve(ctx, baseline, "prior_iv", x, y, colors.prior, [4, 3]);
     strokeCurve(ctx, points, "iv", x, y, colors.today, []);
     const ticks = row.domain ? row.domain.ticks : [minStrike, points[Math.round((points.length - 1) / 2)].strike, maxStrike];
     for (const tick of new Set(ticks)) labelAt(ctx, fixed(tick, 0), x(tick), h - 4, "center");
@@ -157,7 +159,7 @@ const moSurface = (() => {
     write(card, "forward", "远期 " + fixed(row.forward));
     const dayChange = row.atm != null && row.prior_atm != null ? row.atm - row.prior_atm : null;
     write(card, "atm", row.atm == null ? "—" : fixed(row.atm, 2) + "%");
-    card.querySelector('[data-surface="atm"]').title = row.domain ? "最靠近远期价的行权价隐波" : "OpenVLab 平值隐波";
+    card.querySelector('[data-surface="atm"]').title = row.replay ? "最靠近远期价的行权价隐波" : "OpenVLab 平值隐波";
     write(card, "daychange", signed(dayChange, " pp"));
     chart.setAttribute("aria-label", code + " 理论隐波曲线与持仓。用左右方向键切换行权价");
     const model = {card, chart, row, active: null};
@@ -193,30 +195,65 @@ const moSurface = (() => {
     return model;
   }
 
-  function rebuildDomains(surfaces) {
-    const bounds = new Map(surfaces.map(row => [row.exp, [row.points[0].strike, row.points.at(-1).strike]]));
-    const groups = new Map();
-    for (const [, months] of timeline) {
-      for (const [exp, forward, points] of months) {
-        if (!groups.has(exp)) groups.set(exp, {strikes: new Set(), minIv: Infinity, maxIv: 0, maxOi: 0});
-        const group = groups.get(exp), allowed = bounds.get(exp);
-        for (const [strike, iv, call, put] of points) {
-          if (allowed && (strike < allowed[0] || strike > allowed[1])) continue;
-          group.strikes.add(strike);
-          group.minIv = Math.min(group.minIv, iv);
-          group.maxIv = Math.max(group.maxIv, iv);
-          group.maxOi = Math.max(group.maxOi, call ?? 0, put ?? 0);
-        }
+  function rememberPrior(surfaces, day) {
+    if (day !== baselineDay) {
+      baselineDay = day;
+      priorCurves = new Map();
+    }
+    for (const row of surfaces) {
+      const points = row.points.filter(point => point.prior_iv != null)
+        .map(({strike, prior_iv}) => ({strike, prior_iv}));
+      if (!priorCurves.has(row.exp) && points.length >= 2) {
+        priorCurves.set(row.exp, {date: row.prior_date, points,
+          atStrike: new Map(points.map(point => [point.strike, point.prior_iv]))});
       }
     }
+  }
+
+  function rebuildDomains(surfaces) {
+    const bounds = new Map(), groups = new Map();
+
+    function add(exp, strike, iv, call, put) {
+      if (!groups.has(exp)) groups.set(exp, {strikes: new Set(), minIv: Infinity, maxIv: 0, maxOi: 0});
+      const group = groups.get(exp);
+      const allowed = bounds.get(exp);
+      if (allowed && (strike < allowed[0] || strike > allowed[1])) return;
+      group.strikes.add(strike);
+      if (iv != null) {
+        group.minIv = Math.min(group.minIv, iv);
+        group.maxIv = Math.max(group.maxIv, iv);
+      }
+      group.maxOi = Math.max(group.maxOi, call ?? 0, put ?? 0);
+    }
+
+    for (const row of surfaces) {
+      const prior = priorCurves.get(row.exp)?.points ?? row.points;
+      bounds.set(row.exp, [Math.min(row.points[0].strike, prior[0].strike),
+        Math.max(row.points.at(-1).strike, prior.at(-1).strike)]);
+      for (const point of row.points) add(row.exp, point.strike, point.iv, point.call_oi, point.put_oi);
+      for (const point of prior) add(row.exp, point.strike, point.prior_iv);
+    }
+    for (const [, months] of timeline) {
+      for (const [exp, , points] of months) {
+        for (const [strike, iv, call, put] of points) add(exp, strike, iv, call, put);
+      }
+    }
+
     domains = new Map();
     for (const [exp, group] of groups) {
       const strikes = Array.from(group.strikes).sort((a, b) => a - b);
-      if (strikes.length < 2) continue;
+      if (strikes.length < 2 || !Number.isFinite(group.minIv)) continue;
       const minStrike = strikes[0], maxStrike = strikes.at(-1);
       domains.set(exp, {minStrike, maxStrike, minIv: group.minIv, maxIv: group.maxIv, maxOi: group.maxOi,
         ticks: [minStrike, strikes[Math.floor(strikes.length / 2)], maxStrike]});
     }
+  }
+
+  function withPrior(row) {
+    const baseline = priorCurves.get(row.exp);
+    if (!baseline) return row;
+    return {...row, baseline: baseline.points, prior_date: baseline.date,
+      points: row.points.map(point => ({...point, prior_iv: baseline.atStrike.get(point.strike)}))};
   }
 
   function replayRows(frame) {
@@ -230,7 +267,7 @@ const moSurface = (() => {
         .map(([strike, iv, call_oi, put_oi]) => ({strike, iv, call_oi, put_oi}));
       if (points.length < 2) return [];
       const atm = points[nearest(points, forward)].iv;
-      return [{exp, expiry: shell?.expiry ?? exp, days: shell?.days, forward, atm, points, domain}];
+      return [withPrior({exp, expiry: shell?.expiry ?? exp, days: shell?.days, forward, atm, points, domain, replay: true})];
     });
   }
 
@@ -290,7 +327,7 @@ const moSurface = (() => {
     const vendor = lastView.option_table;
     const live = (vendor?.surfaces ?? []).filter(row => row.points?.length);
     const frame = timeline.find(item => item[0] === chosenTime);
-    const surfaces = frame ? replayRows(frame) : live;
+    const surfaces = frame ? replayRows(frame) : live.map(row => withPrior({...row, domain: domains.get(row.exp)}));
     section.classList.toggle("surface-playing", Boolean(frame));
     document.getElementById("mo-replay-legend").textContent = frame ? "归档隐波" : "当日理论隐波";
     updateControls();
@@ -302,7 +339,9 @@ const moSurface = (() => {
       return;
     }
     if (frame) {
-      sourceTime.textContent = "OpenVLab 回放 · " + frame[0].slice(0, 10) + " " + frame[0].slice(11, 19);
+      const prior = surfaces.find(row => row.prior_date)?.prior_date;
+      sourceTime.textContent = "OpenVLab 回放 · " + frame[0].slice(0, 10) + " " + frame[0].slice(11, 19) +
+        (prior ? " · 上日 " + prior : "");
     } else {
       const start = surfaces.map(row => row.asof).sort().at(-1);
       const prior = surfaces[0].prior_date;
@@ -312,7 +351,7 @@ const moSurface = (() => {
     }
     const main = lastView.main?.symbol ?? "";
     const key = frame ? main + "|replay|" + frame[0] + "|" + replayKey
-      : main + "|" + surfaces.map(row => row.exp + "/" + row.asof).join("|");
+      : main + "|" + replayKey + "|" + surfaces.map(row => row.exp + "/" + row.asof).join("|");
     if (key === signature) return;
     signature = key;
     views = surfaces.map(row => build(row, main));
@@ -328,6 +367,8 @@ const moSurface = (() => {
       views = [];
       timeline = [];
       replayKey = signature = "";
+      priorCurves = new Map();
+      baselineDay = null;
       chosenTime = null;
       return;
     }
@@ -335,9 +376,10 @@ const moSurface = (() => {
     timeline = vendor.surface_replay?.frames ?? [];
     if (chosenTime && !timeline.some(frame => frame[0] === chosenTime)) chosenTime = null;
     const curves = (vendor.surfaces ?? []).filter(row => row.points?.length);
+    rememberPrior(curves, timeline[0]?.[0].slice(0, 10) ?? snapshot.asof?.slice(0, 10));
     const key = timeline.map(frame => frame[0]).join("|") + "|" +
-      curves.map(row => row.exp + "/" + row.points[0].strike + "/" + row.points.at(-1).strike).join("|");
-    if (key !== replayKey) {
+      curves.map(row => row.exp + "/" + row.asof).join("|");
+    if ((!chosenTime || !domains.size) && key !== replayKey) {
       replayKey = key;
       rebuildDomains(curves);
     }
@@ -358,7 +400,7 @@ const moSurface = (() => {
   });
   liveButton.addEventListener("click", () => {
     chosenTime = null;
-    redrawReplay();
+    if (lastView) update(lastView);
   });
 
   return {update, resize: () => {
