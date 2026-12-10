@@ -6,10 +6,10 @@
   <title>IM 盘中行情快照</title>
   <link rel="stylesheet" href="./app.css?v=10">
   <script src="./theme.js?v=2" defer></script>
-  <script src="./intraday.js?v=4" defer></script>
+  <script src="./intraday.js?v=5" defer></script>
   <script src="./volatility.js?v=3" defer></script>
   <script src="./surface.js?v=4" defer></script>
-  <script src="./app.js?v=8" defer></script>
+  <script src="./app.js?v=9" defer></script>
 </head>
 <body>
   <header class="top">
@@ -54,8 +54,10 @@
             <button type="button" data-range="30" aria-pressed="false">30 分钟</button>
             <button type="button" data-range="60" aria-pressed="false">60 分钟</button>
             <button type="button" data-range="0" aria-pressed="true">全天</button>
+            <button type="button" data-range="5d" aria-pressed="false">5 日</button>
           </div>
         </div>
+        <p id="history-note" class="caption" role="status" hidden></p>
         <div class="chart-readout" aria-label="所选分钟读数">
           <div><span>时间</span><b id="bar-time">—</b></div>
           <div><span>收盘</span><b id="bar-close">—</b></div>

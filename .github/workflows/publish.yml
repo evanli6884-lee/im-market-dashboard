@@ -25,6 +25,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate and write snapshot
+        id: snapshot
         run: |
           python3 - <<'PY'
           from datetime import datetime, timezone
@@ -35,6 +36,7 @@ jobs:
           import json
           import lzma
           import os
+          import re
 
           payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["client_payload"]
           compressed = base64.b64decode(payload["snapshot"], validate=True)
@@ -57,7 +59,27 @@ jobs:
           if snapshot["mode"] != "live" or not snapshot["eligible"] or not snapshot["main"]["fresh"]:
               raise SystemExit("Expected a fresh trading-session snapshot")
           Path("site/snapshot.json").write_bytes(content)
+          if "history_asset" in payload:
+              asset = payload["history_asset"]
+              suffix = asof.strftime("%Y%m%d") + "-" + snapshot["main"]["symbol"]
+              if not re.fullmatch(r"im-five-day-" + re.escape(suffix) + r"-[0-9a-f]{8}\.json", asset):
+                  raise SystemExit("Invalid five-day chart asset name")
+              with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+                  print("history_asset=" + asset, file=out)
           PY
+      - name: Include five-day chart history
+        if: steps.snapshot.outputs.history_asset != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HISTORY_ASSET: ${{ steps.snapshot.outputs.history_asset }}
+        run: |
+          if gh release download chart-history --repo "$GITHUB_REPOSITORY" \
+            --pattern "$HISTORY_ASSET" --output site/five-day.json; then
+            test -s site/five-day.json
+          else
+            rm -f site/five-day.json
+            echo "::warning::Five-day chart history could not be downloaded"
+          fi
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload site

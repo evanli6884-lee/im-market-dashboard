@@ -16,6 +16,11 @@ const intraday = (() => {
   let cursor = null;
   let range = 0;
   let frame = 0;
+  let lastView;
+  let history;
+  let historyKey;
+  let loadingHistory = false;
+  let historyRetry = 0;
 
   function plotBounds(width) {
     const left = plotLeft, right = Math.max(left + 1, width - rightGutter);
@@ -52,21 +57,27 @@ const intraday = (() => {
     return index > 0 && Date.parse(visible[index]) - Date.parse(visible[index - 1]) !== 60_000;
   }
 
-  function trace(chart, values, y, color) {
+  function trace(chart, values, y, color, interval = 1) {
     const {ctx, x} = chart;
     ctx.beginPath();
     ctx.strokeStyle = color;
     ctx.lineWidth = 1.6;
     let previous = null;
     values.forEach((value, index) => {
-      if (value != null) {
-        if (previous == null || spaced(index)) ctx.moveTo(x(index), y(value));
-        else ctx.lineTo(x(index), y(value));
+      if (value == null) return;
+      if (previous == null || Date.parse(visible[index]) - Date.parse(visible[previous]) > interval * 60_000) {
+        ctx.moveTo(x(index), y(value));
+      } else {
+        ctx.lineTo(x(index), y(value));
       }
-      previous = value;
+      previous = index;
     });
     ctx.stroke();
     ctx.lineWidth = 1;
+  }
+
+  function readTime(ts) {
+    return range === "5d" ? ts.slice(5, 10) + " " + clock(ts) : clock(ts);
   }
 
   function finish(chart, idx, top, bottom) {
@@ -74,7 +85,21 @@ const intraday = (() => {
     const ticks = new Set([0, Math.floor((visible.length - 1) / 3),
       Math.floor(2 * (visible.length - 1) / 3), visible.length - 1]);
     let lastEnd = -Infinity;
-    for (const i of ticks) {
+    if (range === "5d") {
+      let first = 0;
+      for (let i = 1; i <= visible.length; i += 1) {
+        const day = visible[first].slice(0, 10);
+        if (visible[i]?.startsWith(day)) continue;
+        const text = day.slice(5), width = ctx.measureText(text).width;
+        const at = (x(first) + x(i - 1) - width) / 2;
+        if (at > lastEnd + 3) {
+          label(ctx, text, at, h - 4);
+          lastEnd = at + width;
+        }
+        if (i < visible.length) line(ctx, x(i) - chart.step / 2, top, x(i) - chart.step / 2, bottom, color("grid-line"));
+        first = i;
+      }
+    } else for (const i of ticks) {
       const at = Math.min(w - 37, Math.max(1, x(i) - 13));
       if (at > lastEnd + 6) {
         label(ctx, clock(visible[i]), at, h - 4);
@@ -86,9 +111,10 @@ const intraday = (() => {
     line(ctx, x(idx), top, x(idx), bottom, color("cursor"));
     ctx.setLineDash([]);
     ctx.fillStyle = color("cursor-bg");
-    const at = Math.max(left, Math.min(right - 38, x(idx) - 19));
-    ctx.fillRect(at, bottom + 3, 38, 16);
-    label(ctx, clock(visible[idx]), at + 4, bottom + 15, color("cursor-text"));
+    const text = readTime(visible[idx]), width = Math.ceil(ctx.measureText(text).width) + 8;
+    const at = Math.max(left, Math.min(right - width, x(idx) - width / 2));
+    ctx.fillRect(at, bottom + 3, width, 16);
+    label(ctx, text, at + 4, bottom + 15, color("cursor-text"));
   }
 
   function dot(chart, i, y, value, color) {
@@ -108,7 +134,7 @@ const intraday = (() => {
 
   function markLatest(chart, marks, top, bottom) {
     if (!marks.length) return;
-    const {ctx, right} = chart;
+    const {ctx, w} = chart;
     const height = 17, spacing = 21;
     const min = top + height / 2, max = bottom - height / 2;
     const byHeight = marks.slice().sort((a, b) => a.y - b.y);
@@ -124,7 +150,7 @@ const intraday = (() => {
     byHeight.forEach((mark, i) => {
       const center = centers[i];
       const width = Math.ceil(ctx.measureText(mark.text).width) + 12;
-      const boxEnd = right - 4, boxX = boxEnd - width;
+      const boxEnd = w - 4, boxX = boxEnd - width;
       const elbow = Math.max(mark.x, boxX - 6);
       ctx.setLineDash([4, 3]);
       line(ctx, mark.x, mark.y, elbow, mark.y, mark.color);
@@ -205,7 +231,15 @@ const intraday = (() => {
     });
     trace(chart, bars.map(bar => bar?.vwap), yPrice, color("amber"));
     if (ivY) {
-      trace(chart, ivValues, ivY, color("iv"));
+      const today = lastView.asof.slice(0, 10);
+      if (range === "5d") {
+        ctx.save();
+        ctx.setLineDash([3, 2]);
+        trace(chart, ivValues.map((value, i) => visible[i].startsWith(today) ? null : value),
+          ivY, color("iv"), 5);
+        ctx.restore();
+      }
+      trace(chart, ivValues.map((value, i) => visible[i].startsWith(today) ? value : null), ivY, color("iv"));
       if (ivValid.length === 1) {
         const i = ivValues.findIndex(value => value != null);
         dot(chart, i, ivY, ivValues[i], color("iv"));
@@ -230,7 +264,9 @@ const intraday = (() => {
     if (ivY) {
       dot(chart, idx, ivY, ivValues[idx], color("iv"));
       const i = ivValues.findLastIndex(value => value != null);
-      priceMarks.push({x: x(i), y: ivY(ivValues[i]), text: fixed(ivValues[i], 2) + "%", color: color("iv")});
+      if (visible[i].startsWith(lastView.asof.slice(0, 10))) {
+        priceMarks.push({x: x(i), y: ivY(ivValues[i]), text: fixed(ivValues[i], 2) + "%", color: color("iv")});
+      }
     }
     markLatest(chart, priceMarks, priceTop, priceBottom);
     if (oiMark) markLatest(chart, [oiMark], oiTop, bottom);
@@ -268,23 +304,25 @@ const intraday = (() => {
     const change = (now, prior) => now == null || prior == null ? null : now - prior;
     const priceChange = change(bar?.close, before?.close);
     const oiChange = change(bar?.oi, before?.oi);
-    put("bar-time", ts ? clock(ts) : "—");
+    put("bar-time", ts ? readTime(ts) : "—");
     put("bar-close", fixed(bar?.close, 1));
     put("bar-price-delta", signed(priceChange, " 点", 1), priceChange);
     put("bar-volume", fixed(bar?.volume, 0));
     put("bar-oi", fixed(bar?.oi, 0));
     put("bar-oi-delta", signed(oiChange, " 手", 0), oiChange);
-    const ivTime = ivPoints.has(ts) ? ts : !cursor ? visible.findLast(time => ivPoints.has(time)) : null;
+    const ivTime = ivPoints.has(ts) ? ts : !cursor && ts
+      ? visible.findLast(time => time.startsWith(ts.slice(0, 10)) && ivPoints.has(time)) : null;
     const ivValue = ivPoints.get(ivTime);
     $("bar-iv").hidden = !showIv;
     const ivLabel = ivTenor ? "MO" + ivTenor : "同月 MO";
-    put("bar-iv", "OpenVLab · " + ivLabel + " 平值隐波 " +
-      (ivValue == null ? "—" : fixed(ivValue, 2) + "%" + (ivTime === ts ? "" : " · " + clock(ivTime))));
+    const ivKind = ivTime && !ivTime.startsWith(lastView.asof.slice(0, 10)) ? "估算平值隐波 " : "平值隐波 ";
+    put("bar-iv", "OpenVLab · " + ivLabel + " " + ivKind +
+      (ivValue == null ? "—" : fixed(ivValue, 2) + "%" + (ivTime === ts ? "" : " · " + readTime(ivTime))));
     put("bar-read", bar ? "开 " + fixed(bar.open) + " · 高 " + fixed(bar.high) +
       " · 低 " + fixed(bar.low) + " · VWAP " + fixed(bar.vwap) : "等待分钟线");
     const active = series.filter(row => selected.has(row.symbol));
     const readout = ts && active.length
-      ? clock(ts) + " · " + active.map(row => row.symbol + " " + signed(row.points.get(ts), " 点", 1)).join(" ｜ ")
+      ? readTime(ts) + " · " + active.map(row => row.symbol + " " + signed(row.points.get(ts), " 点", 1)).join(" ｜ ")
       : "期货分钟收盘价减中证1000现货同分钟收盘价";
     put("basis-read", readout);
   }
@@ -312,7 +350,7 @@ const intraday = (() => {
   }
 
   function applyRange() {
-    visible = range ? timestamps.slice(-range) : timestamps;
+    visible = typeof range === "number" && range > 0 ? timestamps.slice(-range) : timestamps;
     if (!visible.includes(cursor)) cursor = null;
     draw();
   }
@@ -336,16 +374,22 @@ const intraday = (() => {
     legend.replaceChildren(...buttons);
   }
 
-  function update(view) {
-    allBars = new Map(view.bars.map(bar => [bar.ts, bar]));
+  function rebuild(view) {
+    const archive = range === "5d" ? history : null;
+    allBars = new Map([...(archive?.bars ?? []), ...view.bars].map(bar => [bar.ts, bar]));
     latestQuote = view.mode === "live" ? view.main : null;
     const intradayIv = view.option_table?.intraday_iv;
     showIv = Boolean(view.option_table && view.mode !== "demo");
     ivTenor = view.main?.symbol?.slice(2);
-    ivPoints = ivTenor && intradayIv?.exp?.slice(2) === ivTenor ? new Map(intradayIv.points) : new Map();
+    const todayIv = ivTenor && intradayIv?.exp?.slice(2) === ivTenor ? intradayIv.points : [];
+    ivPoints = new Map([...(archive?.iv ?? []), ...todayIv]);
+    const archiveBasis = new Map((archive?.basis_series ?? []).map(row => [row.symbol, row.points]));
     const previous = series.map(row => row.symbol).join(",");
-    series = (view.basis_series ?? []).map((row, index) => ({
-      symbol: row.symbol, points: new Map(row.points), color: seriesColors[index % seriesColors.length]
+    const basis = view.basis_series ?? [];
+    const symbols = [...new Set([...basis.map(row => row.symbol), ...archiveBasis.keys()])];
+    series = symbols.map((symbol, index) => ({
+      symbol, points: new Map([...(archiveBasis.get(symbol) ?? []),
+        ...(basis.find(row => row.symbol === symbol)?.points ?? [])]), color: seriesColors[index % seriesColors.length]
     }));
     if (previous !== series.map(row => row.symbol).join(",")) {
       const retained = series.filter(row => selected.has(row.symbol));
@@ -355,17 +399,56 @@ const intraday = (() => {
     const keys = new Set(allBars.keys());
     series.forEach(row => row.points.forEach((_, ts) => keys.add(ts)));
     timestamps = Array.from(keys).sort();
+    $("history-note").hidden = range !== "5d";
+    if (range === "5d") {
+      const dates = new Set(timestamps.map(ts => ts.slice(0, 10)));
+      const daysWithIv = new Set([...ivPoints.keys()].map(ts => ts.slice(0, 10))).size;
+      const status = archive
+        ? dates.size + " 个交易日 · 价格与基差联动" + (daysWithIv ? " · 隐波覆盖 " + daysWithIv + " 日" : "")
+        : loadingHistory ? "在加载前 4 个交易日" : "暂未取得历史分钟数据";
+      put("history-note", status);
+    }
     applyRange();
+  }
+
+  async function loadHistory() {
+    const key = historyKey;
+    if (!key || history || loadingHistory || Date.now() < historyRetry) return;
+    loadingHistory = true;
+    try {
+      const response = await fetch("./five-day.json");
+      if (!response.ok) throw new Error("没有历史分钟数据");
+      const archive = await response.json();
+      if (key !== archive.day + "/" + archive.symbol || !archive.bars?.length) throw new Error("仍在加载历史数据");
+      if (historyKey === key) history = archive;
+    } catch {
+      if (historyKey === key) historyRetry = Date.now() + 60_000;
+    } finally {
+      loadingHistory = false;
+      if (range === "5d" && lastView) rebuild(lastView);
+    }
+  }
+
+  function update(view) {
+    lastView = view;
+    const key = view.mode === "live" && view.main?.symbol ? view.asof.slice(0, 10) + "/" + view.main.symbol : null;
+    if (key !== historyKey) {
+      historyKey = key;
+      history = null;
+      historyRetry = 0;
+    }
+    if (range === "5d") loadHistory();
+    rebuild(view);
   }
 
   document.getElementById("chart-ranges").addEventListener("click", event => {
     const button = event.target.closest("button[data-range]");
     if (!button) return;
-    range = Number(button.dataset.range);
+    range = button.dataset.range === "5d" ? "5d" : Number(button.dataset.range);
     for (const other of document.querySelectorAll("#chart-ranges button")) {
       other.setAttribute("aria-pressed", other === button);
     }
-    applyRange();
+    if (lastView) update(lastView);
   });
 
   for (const id of ["candle", "basis-chart"]) {

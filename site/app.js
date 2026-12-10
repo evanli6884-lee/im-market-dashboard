@@ -87,7 +87,7 @@ function paint(v) {
     signed(roll.next_delta, " 手", 0) + " ｜ 次减近 " + signed(roll.spread, " 点", 1) : "等待近月及次月同日数据");
   const widths = b.usable ? [b.up, b.flat, b.down] : [0, 0, 0];
   [...$("breadth-bar").children].forEach((el, index) => el.style.width = (b.usable ? widths[index] / b.count * 100 : 0) + "%");
-  put("breadth-note", b.usable ? "涨 " + b.up + " · 平 " + b.flat + " · 跌 " + b.down + " ｜ VWAP 上方 " + percent(b.above_share) : "等待有效宽度");
+  put("breadth-note", b.usable ? "涨 " + b.up + " · 平 " + b.flat + " · 跌 " + b.down + " ｜ VWAP 上方 " + percent(b.above_share) : "公开版暂无成分股宽度数据");
   const chosen = v.option_expiries.includes(selection) ? selection : v.primary_expiry;
   const period = $("expiry");
   const options = v.option_expiries.length ? v.option_expiries : [""];
