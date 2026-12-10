@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IM 盘中行情快照</title>
-  <link rel="stylesheet" href="./app.css?v=5">
+  <link rel="stylesheet" href="./app.css?v=6">
   <script src="./intraday.js?v=2" defer></script>
-  <script src="./volatility.js?v=1" defer></script>
+  <script src="./volatility.js?v=2" defer></script>
   <script src="./surface.js?v=1" defer></script>
   <script src="./app.js?v=6" defer></script>
 </head>
@@ -24,6 +24,19 @@
       <article><h2>5分钟持仓变化</h2><strong id="oi">—</strong><p id="oi-day">—</p></article>
       <article><h2>中证1000上涨占比</h2><strong id="width">—</strong><p id="width-count">—</p></article>
       <article><h2>近月 MO ATM IV <span id="ov-iv-source" class="meta"></span></h2><strong id="iv">—</strong><p id="skew">—</p></article>
+    </section>
+    <section id="ov-indicators" class="panel ov-indicators" aria-labelledby="ov-ind-title" hidden>
+      <div class="heading ov-ind-heading">
+        <div><h2 id="ov-ind-title">MO 波动率指标</h2><p id="ov-ind-time" class="meta">OpenVLab</p></div>
+        <label class="ov-ind-expiry">指标到期月 <select id="ov-ind-expiry" aria-label="波动率指标到期月"></select></label>
+      </div>
+      <dl class="ov-ind-grid">
+        <div><dt>平值隐波</dt><dd class="ov-ind-purple"><b id="ov-ind-iv">—</b><small id="ov-ind-diff"></small></dd></div>
+        <div><dt>22 日实波</dt><dd class="ov-ind-amber"><b id="ov-ind-rv">—</b></dd></div>
+        <div><dt>偏度</dt><dd class="ov-ind-blue"><b id="ov-ind-skew">—</b></dd></div>
+        <div><dt>隐波百分位</dt><dd class="ov-ind-purple"><b id="ov-ind-iv-pct">—</b><meter id="ov-ind-iv-meter" min="0" max="100" aria-label="隐波百分位" hidden></meter></dd></div>
+        <div><dt>偏度百分位</dt><dd class="ov-ind-blue"><b id="ov-ind-skew-pct">—</b><meter id="ov-ind-skew-meter" min="0" max="100" aria-label="偏度百分位" hidden></meter></dd></div>
+      </dl>
     </section>
     <div class="grid">
       <section class="panel chart-panel">
