@@ -46,7 +46,10 @@ const openvlabVolatility = (() => {
     const row = indicatorRows.find(item => item.exp === choice) ?? automatic;
     if (!row) return;
     const value = row.indicators;
-    const delta = value.atm_iv == null || value.prior_atm_iv == null
+    const times = value.field_times ?? {};
+    const atmDay = (times.atm_iv ?? value.fetched_at)?.slice(0, 10);
+    const priorDay = (times.prior_atm_iv ?? value.fetched_at)?.slice(0, 10);
+    const delta = value.atm_iv == null || value.prior_atm_iv == null || atmDay !== priorDay
       ? null : value.atm_iv - value.prior_atm_iv;
     el("ov-ind-iv").textContent = formatPercent(value.atm_iv, 2);
     const diff = el("ov-ind-diff");
@@ -57,7 +60,6 @@ const openvlabVolatility = (() => {
     el("ov-ind-skew").textContent = signed(value.skew);
     setPercentile("iv", value.iv_percentile);
     setPercentile("skew", value.skew_percentile);
-    const times = value.field_times ?? {};
     for (const [id, field] of [["iv", "atm_iv"], ["rv", "rv22"], ["skew", "skew"],
       ["iv-pct", "iv_percentile"], ["skew-pct", "skew_percentile"]]) {
       el("ov-ind-" + id).title = value[field] == null ? "" : formatTime(times[field] ?? value.fetched_at) + " 北京时间";
