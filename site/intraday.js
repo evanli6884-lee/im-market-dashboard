@@ -36,6 +36,7 @@ const intraday = (() => {
   const enabledGamma = new Set(Object.keys(gammaFields));
   const oiToolbar = document.getElementById("oi-toolbar");
   const oiButtons = [...oiToolbar.querySelectorAll("button[data-oi-view]")];
+  const oiLookbacks = [5, 15, 60];
   const axisZoom = new Map();
   const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
@@ -56,9 +57,11 @@ const intraday = (() => {
   function plotBands(id, height) {
     const bottom = height - 22;
     if (id === "basis-chart") return {basis: [14, bottom]};
-    const upperHeight = height - 60;
+    const toolbarHeight = oiToolbar.offsetHeight;
+    const upperHeight = height - 60 - Math.max(0, toolbarHeight - 34);
     const priceBottom = Math.round(upperHeight * 0.55), volBottom = Math.round(upperHeight * 0.76);
-    return {price: [16, priceBottom], volume: [priceBottom + 23, volBottom], oi: [volBottom + 44, bottom]};
+    return {price: [16, priceBottom], volume: [priceBottom + 23, volBottom],
+      oi: [volBottom + Math.max(44, toolbarHeight + 18), bottom]};
   }
 
   function clipPanel(chart, top, bottom, draw) {
@@ -309,6 +312,9 @@ const intraday = (() => {
   }
 
   function charts(idx) {
+    const extra = Math.max(0, oiToolbar.offsetHeight - 34) + "px";
+    const wrapper = oiToolbar.parentElement;
+    if (wrapper.style.getPropertyValue("--oi-extra") !== extra) wrapper.style.setProperty("--oi-extra", extra);
     const chart = plot("candle");
     const {ctx, w, h, left, right, step, x} = chart;
     const {price: [priceTop, priceBottom], volume: [volTop, volBottom], oi: [oiTop, bottom]} = plotBands("candle", h);
@@ -548,7 +554,21 @@ const intraday = (() => {
     legend.replaceChildren(...buttons);
   }
 
-  function updateHoldings(latest) {
+  function holdingMinute(ts) {
+    const at = Number(ts.slice(11, 13)) * 60 + Number(ts.slice(14, 16));
+    if (at >= 571 && at <= 690) return at - 570;
+    if (at >= 781 && at <= 900) return at - 660;
+    return null;
+  }
+
+  function showHoldingChange(id, change, title) {
+    const text = signed(change, " 手", 0);
+    const output = $(id);
+    if (output.textContent !== text) put(output.id, text, change);
+    output.title = title;
+  }
+
+  function updateHoldings(view) {
     oiChanges = new Map();
     let prior;
     for (const ts of timestamps) {
@@ -560,14 +580,24 @@ const intraday = (() => {
       }
       prior = bar;
     }
-    const end = timestamps.indexOf(latest?.ts);
-    const start = timestamps[end - 5];
-    const complete = start && timestamps.slice(end - 4, end + 1).every(ts => oiChanges.has(ts));
-    const change = complete ? latest.oi - allBars.get(start).oi : null;
-    const text = signed(change, " 手", 0);
-    const output = $("oi-five-change");
-    if (output.textContent !== text) put(output.id, text, change);
-    output.title = complete ? clock(start) + "–" + clock(latest.ts) : "需要 6 个连续的分钟持仓读数";
+    const latest = view.bars.at(-1);
+    const day = latest?.ts.slice(0, 10);
+    const end = latest ? holdingMinute(latest.ts) : null;
+    const minutes = new Map();
+    for (const bar of view.bars) {
+      if (bar.ts.startsWith(day) && Number.isFinite(bar.oi)) minutes.set(holdingMinute(bar.ts), bar);
+    }
+    for (const window of oiLookbacks) {
+      const start = end == null ? null : minutes.get(end - window);
+      const complete = start && Array.from({length: window}, (_, i) => end - i).every(i => minutes.has(i));
+      const change = complete ? latest.oi - start.oi : null;
+      showHoldingChange("oi-change-" + window, change,
+        complete ? clock(start.ts) + "–" + clock(latest.ts) + " · " + window + " 个交易分钟"
+          : "等待 " + window + " 个连续交易分钟的持仓数据");
+    }
+    const daily = view.main?.oi_day;
+    showHoldingChange("oi-change-day", daily, daily == null ? "等待昨收持仓"
+      : "最新持仓较上一交易日收盘 · " + clock(view.main?.timestamp));
   }
 
   function rebuild(view) {
@@ -595,7 +625,7 @@ const intraday = (() => {
     const keys = new Set(allBars.keys());
     series.forEach(row => row.points.forEach((_, ts) => keys.add(ts)));
     timestamps = Array.from(keys).sort();
-    updateHoldings(view.bars.at(-1));
+    updateHoldings(view);
     $("history-note").hidden = range !== "5d";
     if (range === "5d") {
       const dates = new Set(timestamps.map(ts => ts.slice(0, 10)));

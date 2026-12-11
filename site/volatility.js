@@ -5,16 +5,18 @@ const openvlabVolatility = (() => {
   let indicatorChoices = "";
   let choice = "auto";
   let mainSymbol;
+  let heldSnapshot = false;
   const el = id => document.getElementById(id);
   const formatTime = value => value ? value.slice(0, 10) + " " + value.slice(11, 19) : "—";
 
-  function recent(ts) {
-    const age = Date.now() - Date.parse(ts);
+  function recent(ts, reference = Date.now()) {
+    const age = reference - Date.parse(ts);
     return age >= -90_000 && age <= 10 * 60_000;
   }
 
   function officialSurface(snapshot) {
-    return (snapshot.option_table?.expiries ?? []).filter(item => recent(item.volatility?.fetched_at))
+    return (snapshot.option_table?.expiries ?? [])
+      .filter(item => recent(item.volatility?.fetched_at, Date.parse(snapshot.asof)))
       .map(item => ({
         expiry: item.expiry,
         atm: item.volatility.atm_iv / 100,
@@ -55,12 +57,19 @@ const openvlabVolatility = (() => {
     el("ov-ind-skew").textContent = signed(value.skew);
     setPercentile("iv", value.iv_percentile);
     setPercentile("skew", value.skew_percentile);
+    const times = value.field_times ?? {};
+    for (const [id, field] of [["iv", "atm_iv"], ["rv", "rv22"], ["skew", "skew"],
+      ["iv-pct", "iv_percentile"], ["skew-pct", "skew_percentile"]]) {
+      el("ov-ind-" + id).title = value[field] == null ? "" : formatTime(times[field] ?? value.fetched_at) + " 北京时间";
+    }
     el("ov-ind-time").textContent = "OpenVLab · MO" + row.exp.slice(2) + " · " +
-      (recent(value.fetched_at) ? "读取 " : "上次读取 ") + formatTime(value.fetched_at) + " 北京时间";
+      (heldSnapshot || !recent(value.fetched_at) ? "最后有效读数 " : "读取 ") +
+      formatTime(value.fetched_at) + " 北京时间";
   }
 
   function updateIndicators(snapshot) {
     mainSymbol = snapshot.main?.symbol;
+    heldSnapshot = !snapshot.eligible && Boolean(snapshot.main);
     indicatorRows = (snapshot.option_table?.expiries ?? []).filter(row => row.indicators);
     const panel = el("ov-indicators");
     panel.hidden = !indicatorRows.length || snapshot.mode === "demo";

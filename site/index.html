@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IM 盘中行情快照</title>
-  <link rel="stylesheet" href="./app.css?v=13">
+  <link rel="stylesheet" href="./app.css?v=14">
   <script src="./theme.js?v=3" defer></script>
-  <script src="./intraday.js?v=10" defer></script>
-  <script src="./volatility.js?v=3" defer></script>
+  <script src="./intraday.js?v=11" defer></script>
+  <script src="./volatility.js?v=4" defer></script>
   <script src="./surface.js?v=4" defer></script>
   <script src="./decisions.js?v=1" defer></script>
   <script src="./app.js?v=12" defer></script>
@@ -80,8 +80,11 @@
               <button type="button" data-oi-view="total" aria-pressed="true">总持仓</button>
               <button type="button" data-oi-view="net" aria-pressed="false">净增减</button>
             </div>
-            <div class="oi-five">
-              <span>近 5 分钟净增减</span><output id="oi-five-change" aria-label="近 5 分钟净增减手数">—</output>
+            <div class="oi-summary" role="group" aria-label="净增减仓手数">
+              <div class="oi-window"><span>5 分钟</span><output id="oi-change-5" aria-label="5 分钟净增减仓">—</output></div>
+              <div class="oi-window"><span>15 分钟</span><output id="oi-change-15" aria-label="15 分钟净增减仓">—</output></div>
+              <div class="oi-window"><span>60 分钟</span><output id="oi-change-60" aria-label="60 分钟净增减仓">—</output></div>
+              <div class="oi-window"><span>当日</span><output id="oi-change-day" aria-label="当日净增减仓">—</output></div>
             </div>
           </div>
           <canvas id="candle" tabindex="0" role="img" aria-label="IM 分钟K线、平值隐波、成交量与持仓。持仓支持总量折线与分钟净增减柱图。右侧标注最新价、隐波、持仓和已开启的 GEX 点位。滚轮缩放时间，左键拖动平移时间，价格区可上下平移 K 线，拖右侧刻度缩放纵轴。方向键移动光标，加减键缩放时间，Home 复位"></canvas>
