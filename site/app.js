@@ -130,7 +130,12 @@ function gamma() {
   const g = view.gex[$("expiry").value], {ctx,w,h}=canvas("gamma");
   put("net",g ? signed(g.net/1e8," 亿",2) : "—",g?.net);
   ["flip","call","put"].forEach((id,i)=>put(id,fixed(g?.[["flip","call_wall","put_wall"][i]],0)));
-  put("gamma-note",g ? g.source + " · 人民币 / 标的变动 1%" + (g.timestamp ? " · " + clock(g.timestamp) : "") : (view.mode === "demo" ? "该到期的 GEX 暂不可用" : "暂缺同口径 GEX 快照，可从右上角打开 OpenVLab 原站"));
+  const details = ["人民币 / 指数变动 1%"];
+  if (g?.contracts) details.push(g.complete + "/" + g.contracts + " 张合约 · Call 正 / Put 负");
+  if (g?.timestamp) details.push(clock(g.timestamp));
+  if (g?.flip_status === "no_cross") details.push("指数现价 ±8% 内未翻转");
+  if (g?.flip_status === "inputs") details.push("翻转估算缺少有效远期价或隐波");
+  put("gamma-note", g ? [g.source, ...details].join(" · ") : "等待有效 MO 期权链和中证1000现货");
   if (!g?.strikes.length) return empty(ctx,w,h,g ? "上游未提供行权价分布" : "等待行权价分布");
   const zero=(h-24)/2+5, scale=(zero-10)/Math.max(1,...g.strikes.flatMap(r=>[Math.abs(r.call),Math.abs(r.put)]));
   const step=(w-28)/g.strikes.length, bar=Math.max(1,Math.min(step*.32,11));

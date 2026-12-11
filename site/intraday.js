@@ -21,23 +21,49 @@ const intraday = (() => {
   let historyKey;
   let loadingHistory = false;
   let historyRetry = 0;
+  let timeWindow = null;
+  let firstVisible = 0;
+  let drag = null;
+  const axisZoom = new Map();
+  const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
   function plotBounds(width) {
     const left = plotLeft, right = Math.max(left + 1, width - rightGutter);
     const span = right - left;
-    const gap = Math.min(Math.max(span * 0.18, 69), 132, span * 0.37);
-    return {left, right, dataRight: right - gap};
+    const dataRight = right - Math.min(span * 0.07, 40);
+    const step = Math.min(34, (dataRight - left) / Math.max(1, visible.length));
+    const start = dataRight - visible.length * step;
+    return {left, right, dataRight, start, step, x: index => start + (index + 0.5) * step};
   }
 
   function plot(id) {
     const result = canvas(id);
-    const bounds = plotBounds(result.w);
-    const step = (bounds.dataRight - bounds.left) / Math.max(1, visible.length);
-    return {...result, ...bounds, step, x: index => bounds.left + (index + 0.5) * step};
+    return {...result, ...plotBounds(result.w)};
   }
 
-  function axis(chart, top, bottom, min, max, ticks, format) {
+  function plotBands(id, height) {
+    const bottom = height - 22;
+    if (id === "basis-chart") return {basis: [14, bottom]};
+    const priceBottom = Math.round(height * 0.55), volBottom = Math.round(height * 0.76);
+    return {price: [16, priceBottom], volume: [priceBottom + 23, volBottom], oi: [volBottom + 22, bottom]};
+  }
+
+  function clipPanel(chart, top, bottom, draw) {
     const {ctx, left, right} = chart;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, top, right - left, bottom - top);
+    ctx.clip();
+    draw();
+    ctx.restore();
+  }
+
+  function axis(chart, top, bottom, min, max, ticks, format, name) {
+    const {ctx, left, right} = chart;
+    const zoom = axisZoom.get(name) ?? 1;
+    const center = name === "volume" ? 0 : (min + max) / 2;
+    min = center + (min - center) * zoom;
+    max = center + (max - center) * zoom;
     const y = value => bottom - (value - min) / (max - min) * (bottom - top);
     for (let j = 0; j < ticks; j += 1) {
       const value = min + (max - min) * j / (ticks - 1);
@@ -51,10 +77,6 @@ const intraday = (() => {
     const low = Math.min(...values), high = Math.max(...values);
     const pad = Math.max((high - low) * 0.08, padMin);
     return [low - pad, high + pad];
-  }
-
-  function spaced(index) {
-    return index > 0 && Date.parse(visible[index]) - Date.parse(visible[index - 1]) !== 60_000;
   }
 
   function trace(chart, values, y, color, interval = 1) {
@@ -85,7 +107,7 @@ const intraday = (() => {
     const ticks = new Set([0, Math.floor((visible.length - 1) / 3),
       Math.floor(2 * (visible.length - 1) / 3), visible.length - 1]);
     let lastEnd = -Infinity;
-    if (range === "5d") {
+    if (range === "5d" && visible[0].slice(0, 10) !== visible.at(-1).slice(0, 10)) {
       let first = 0;
       for (let i = 1; i <= visible.length; i += 1) {
         const day = visible[first].slice(0, 10);
@@ -99,11 +121,14 @@ const intraday = (() => {
         if (i < visible.length) line(ctx, x(i) - chart.step / 2, top, x(i) - chart.step / 2, bottom, color("grid-line"));
         first = i;
       }
-    } else for (const i of ticks) {
-      const at = Math.min(w - 37, Math.max(1, x(i) - 13));
-      if (at > lastEnd + 6) {
-        label(ctx, clock(visible[i]), at, h - 4);
-        lastEnd = at + 29;
+    } else {
+      for (const i of ticks) {
+        const text = clock(visible[i]), width = ctx.measureText(text).width;
+        const at = Math.min(w - width - 4, Math.max(1, x(i) - width / 2));
+        if (at > lastEnd + 6) {
+          label(ctx, text, at, h - 4);
+          lastEnd = at + width;
+        }
       }
     }
     if (idx < 0) return;
@@ -133,6 +158,7 @@ const intraday = (() => {
   }
 
   function markLatest(chart, marks, top, bottom) {
+    marks = marks.filter(mark => mark.y >= top && mark.y <= bottom);
     if (!marks.length) return;
     const {ctx, w} = chart;
     const height = 17, spacing = 21;
@@ -188,14 +214,11 @@ const intraday = (() => {
     const delta = latestQuote?.return ?? (latestPrice - last.open);
     const priceColor = color(delta < 0 ? "down" : "up");
 
-    const bottom = h - 22;
-    const priceTop = 16, priceBottom = Math.round(h * 0.55);
-    const volTop = priceBottom + 23, volBottom = Math.round(h * 0.76);
-    const oiTop = volBottom + 22;
+    const {price: [priceTop, priceBottom], volume: [volTop, volBottom], oi: [oiTop, bottom]} = plotBands("candle", h);
     const prices = valid.flatMap(b => b.vwap == null ? [b.low, b.high] : [b.low, b.high, b.vwap]);
     prices.push(latestPrice);
     const [low, high] = extent(prices, 0.5);
-    const yPrice = axis(chart, priceTop, priceBottom, low, high, 5, n => fixed(n, 1));
+    const yPrice = axis(chart, priceTop, priceBottom, low, high, 5, n => fixed(n, 1), "price");
     const ivValues = visible.map(ts => ivPoints.get(ts));
     const ivValid = ivValues.filter(value => value != null);
     let ivY;
@@ -209,7 +232,7 @@ const intraday = (() => {
       }
       label(ctx, "隐波", 8, 10, color("iv"));
     }
-    const yVol = axis(chart, volTop, volBottom, 0, Math.max(1, ...valid.map(b => b.volume)), 2, n => fixed(n, 0));
+    const yVol = axis(chart, volTop, volBottom, 0, Math.max(1, ...valid.map(b => b.volume)), 2, n => fixed(n, 0), "volume");
 
     label(ctx, "价格 · 点", left, 10);
     label(ctx, "成交量 · 手", left, volTop - 8);
@@ -217,52 +240,57 @@ const intraday = (() => {
     line(ctx, left, priceBottom + 6, right, priceBottom + 6);
     line(ctx, left, volBottom + 5, right, volBottom + 5);
 
-    bars.forEach((bar, i) => {
-      if (!bar) return;
-      const candleColor = color(bar.close >= bar.open ? "up" : "down");
-      const width = Math.max(1, Math.min(step * 0.65, 10));
-      line(ctx, x(i), yPrice(bar.high), x(i), yPrice(bar.low), candleColor);
-      ctx.fillStyle = candleColor;
-      ctx.fillRect(x(i) - width / 2, Math.min(yPrice(bar.open), yPrice(bar.close)),
-        width, Math.max(1, Math.abs(yPrice(bar.open) - yPrice(bar.close))));
+    const barWidth = Math.max(1, Math.min(step * 0.65, 10));
+    clipPanel(chart, volTop, volBottom, () => {
       ctx.globalAlpha = 0.65;
-      ctx.fillRect(x(i) - width / 2, yVol(bar.volume), width, volBottom - yVol(bar.volume));
-      ctx.globalAlpha = 1;
+      bars.forEach((bar, i) => {
+        if (!bar) return;
+        ctx.fillStyle = color(bar.close >= bar.open ? "up" : "down");
+        ctx.fillRect(x(i) - barWidth / 2, yVol(bar.volume), barWidth, volBottom - yVol(bar.volume));
+      });
     });
-    trace(chart, bars.map(bar => bar?.vwap), yPrice, color("amber"));
-    if (ivY) {
-      const today = lastView.asof.slice(0, 10);
-      if (range === "5d") {
-        ctx.save();
-        ctx.setLineDash([3, 2]);
-        trace(chart, ivValues.map((value, i) => visible[i].startsWith(today) ? null : value),
-          ivY, color("iv"), 5);
-        ctx.restore();
-      }
-      trace(chart, ivValues.map((value, i) => visible[i].startsWith(today) ? value : null), ivY, color("iv"));
-      if (ivValid.length === 1) {
-        const i = ivValues.findIndex(value => value != null);
+    clipPanel(chart, priceTop, priceBottom, () => {
+      bars.forEach((bar, i) => {
+        if (!bar) return;
+        const candleColor = color(bar.close >= bar.open ? "up" : "down");
+        line(ctx, x(i), yPrice(bar.high), x(i), yPrice(bar.low), candleColor);
+        ctx.fillStyle = candleColor;
+        ctx.fillRect(x(i) - barWidth / 2, Math.min(yPrice(bar.open), yPrice(bar.close)),
+          barWidth, Math.max(1, Math.abs(yPrice(bar.open) - yPrice(bar.close))));
+      });
+      trace(chart, bars.map(bar => bar?.vwap), yPrice, color("amber"));
+      dot(chart, idx, yPrice, bars[idx]?.close, color("text"));
+      if (ivY) {
+        const today = lastView.asof.slice(0, 10);
+        if (range === "5d") {
+          ctx.setLineDash([3, 2]);
+          trace(chart, ivValues.map((value, i) => visible[i].startsWith(today) ? null : value),
+            ivY, color("iv"), 5);
+          ctx.setLineDash([]);
+        }
+        trace(chart, ivValues.map((value, i) => visible[i].startsWith(today) ? value : null), ivY, color("iv"));
+        const i = ivValid.length === 1 ? ivValues.findIndex(value => value != null) : idx;
         dot(chart, i, ivY, ivValues[i], color("iv"));
       }
-    }
+    });
 
     const oi = valid.map(bar => bar.oi).filter(value => value != null);
     let oiMark;
     if (oi.length) {
       const [min, max] = extent(oi, 1);
-      const yOi = axis(chart, oiTop, bottom, min, max, 2, n => fixed(n, 0));
-      trace(chart, bars.map(bar => bar?.oi), yOi, color("blue"));
-      dot(chart, idx, yOi, bars[idx]?.oi, color("blue"));
+      const yOi = axis(chart, oiTop, bottom, min, max, 2, n => fixed(n, 0), "oi");
+      clipPanel(chart, oiTop, bottom, () => {
+        trace(chart, bars.map(bar => bar?.oi), yOi, color("blue"));
+        dot(chart, idx, yOi, bars[idx]?.oi, color("blue"));
+      });
       const i = bars.findLastIndex(bar => bar?.oi != null);
       oiMark = {x: x(i), y: yOi(bars[i].oi), text: fixed(bars[i].oi, 0), color: color("blue")};
     } else {
       label(ctx, "暂无持仓数据", left, bottom);
     }
     finish(chart, idx, priceTop, bottom);
-    dot(chart, idx, yPrice, bars[idx]?.close, color("text"));
     const priceMarks = [{x: priceStart, y: yPrice(latestPrice), text: fixed(latestPrice, 1), color: priceColor}];
     if (ivY) {
-      dot(chart, idx, ivY, ivValues[idx], color("iv"));
       const i = ivValues.findLastIndex(value => value != null);
       if (visible[i].startsWith(lastView.asof.slice(0, 10))) {
         priceMarks.push({x: x(i), y: ivY(ivValues[i]), text: fixed(ivValues[i], 2) + "%", color: color("iv")});
@@ -288,19 +316,21 @@ const intraday = (() => {
     const margin = (max - min) * 0.15;
     if (min > 0 && min < margin) min = 0;
     if (max < 0 && max > -margin) max = 0;
-    const top = 14, bottom = h - 22;
-    const y = axis(chart, top, bottom, min, max, 4, n => fixed(n, 1));
-    if (min <= 0 && max >= 0) line(ctx, left, y(0), right, y(0), color("axis-zero"));
+    const {basis: [top, bottom]} = plotBands("basis-chart", h);
+    const y = axis(chart, top, bottom, min, max, 4, n => fixed(n, 1), "basis");
     const marks = [];
-    active.forEach((item, i) => {
-      const points = values[i], ink = color(item.color);
-      trace(chart, points, y, ink);
-      dot(chart, idx, y, points[idx], ink);
-      const last = points.findLastIndex(value => value != null);
-      if (last >= 0) {
-        const value = points[last];
-        marks.push({x: chart.x(last), y: y(value), text: signed(value, "", 1), color: ink});
-      }
+    clipPanel(chart, top, bottom, () => {
+      if (y(0) >= top && y(0) <= bottom) line(ctx, left, y(0), right, y(0), color("axis-zero"));
+      active.forEach((item, i) => {
+        const points = values[i], ink = color(item.color);
+        trace(chart, points, y, ink);
+        dot(chart, idx, y, points[idx], ink);
+        const last = points.findLastIndex(value => value != null);
+        if (last >= 0) {
+          const value = points[last];
+          marks.push({x: chart.x(last), y: y(value), text: signed(value, "", 1), color: ink});
+        }
+      });
     });
     finish(chart, idx, top, bottom);
     markLatest(chart, marks, top, bottom);
@@ -357,10 +387,39 @@ const intraday = (() => {
     });
   }
 
-  function applyRange() {
-    visible = typeof range === "number" && range > 0 ? timestamps.slice(-range) : timestamps;
+  function applyRange(immediate = true) {
+    const preset = typeof range === "number" && range > 0 ? range : timestamps.length;
+    const count = Math.min(timeWindow?.count ?? preset, timestamps.length);
+    const lastStart = timestamps.length - count;
+    const start = timeWindow?.first ? timestamps.findIndex(ts => ts >= timeWindow.first) : lastStart;
+    firstVisible = start < 0 ? lastStart : Math.min(start, lastStart);
+    visible = timestamps.slice(firstVisible, firstVisible + count);
     if (!visible.includes(cursor)) cursor = null;
-    draw();
+    if (immediate) draw();
+    else queueDraw();
+  }
+
+  function showWindow(start, count) {
+    const lastStart = timestamps.length - count;
+    const index = clamp(Math.round(start), 0, lastStart);
+    timeWindow = {count, first: index === lastStart ? null : timestamps[index]};
+    applyRange(false);
+  }
+
+  function zoomTime(delta, ratio) {
+    if (!visible.length || !delta) return false;
+    const current = visible.length;
+    const desired = current * Math.exp(clamp(delta, -350, 350) * .0025);
+    const count = clamp(delta < 0 ? Math.floor(desired) : Math.ceil(desired), Math.min(8, timestamps.length), timestamps.length);
+    if (count === current) return false;
+    showWindow(firstVisible + (current - count) * ratio, count);
+    return true;
+  }
+
+  function resetChart() {
+    timeWindow = null;
+    axisZoom.clear();
+    applyRange();
   }
 
   function setupLegend() {
@@ -444,6 +503,8 @@ const intraday = (() => {
       historyKey = key;
       history = null;
       historyRetry = 0;
+      timeWindow = null;
+      axisZoom.clear();
     }
     if (range === "5d") loadHistory();
     rebuild(view);
@@ -453,35 +514,106 @@ const intraday = (() => {
     const button = event.target.closest("button[data-range]");
     if (!button) return;
     range = button.dataset.range === "5d" ? "5d" : Number(button.dataset.range);
-    for (const other of document.querySelectorAll("#chart-ranges button")) {
+    timeWindow = null;
+    axisZoom.clear();
+    for (const other of document.querySelectorAll("#chart-ranges button[data-range]")) {
       other.setAttribute("aria-pressed", other === button);
     }
     if (lastView) update(lastView);
   });
+  document.getElementById("chart-reset").addEventListener("click", resetChart);
 
   for (const id of ["candle", "basis-chart"]) {
     const element = document.getElementById(id);
-    function aim(event) {
+    function pointer(event) {
+      const rect = element.getBoundingClientRect();
+      return {x: event.clientX - rect.left, y: event.clientY - rect.top};
+    }
+    function axisAt(point, bounds) {
+      if (point.x < bounds.right - 2) return null;
+      const hit = Object.entries(plotBands(id, element.clientHeight))
+        .find(([, [top, bottom]]) => point.y >= top - 4 && point.y <= bottom + 4);
+      return hit?.[0] ?? null;
+    }
+    function aim(x, bounds) {
       if (!visible.length) return;
-      const pixels = event.clientX - element.getBoundingClientRect().left;
-      const {left, dataRight} = plotBounds(element.clientWidth);
-      const ratio = (pixels - left) / Math.max(dataRight - left, 1);
-      const index = Math.max(0, Math.min(visible.length - 1, Math.floor(ratio * visible.length)));
+      const index = clamp(Math.floor((x - bounds.start) / bounds.step), 0, visible.length - 1);
       if (cursor !== visible[index]) {
         cursor = visible[index];
         queueDraw();
       }
     }
-    element.addEventListener("pointermove", aim);
-    element.addEventListener("pointerdown", aim);
+    element.addEventListener("wheel", event => {
+      if (event.ctrlKey || event.metaKey || drag || !visible.length) return;
+      const point = pointer(event), bounds = plotBounds(element.clientWidth);
+      if (point.x < bounds.left || point.x > bounds.right) return;
+      const step = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1;
+      const ratio = clamp((point.x - bounds.start) / Math.max(1, bounds.dataRight - bounds.start), 0, 1);
+      event.preventDefault();
+      if (zoomTime((event.deltaY || event.deltaX) * step, ratio)) aim(point.x, plotBounds(element.clientWidth));
+    }, {passive: false});
+    element.addEventListener("pointermove", event => {
+      const point = pointer(event), bounds = plotBounds(element.clientWidth);
+      if (drag?.pointer === event.pointerId) {
+        if (drag.axis) {
+          const [top, bottom] = plotBands(id, element.clientHeight)[drag.axis];
+          const factor = Math.exp((point.y - drag.y) / Math.max(30, bottom - top));
+          axisZoom.set(drag.axis, clamp(drag.zoom * factor, .2, 8));
+          queueDraw();
+        } else {
+          const start = drag.first ? timestamps.indexOf(drag.first) : 0;
+          const displacement = Math.round((point.x - drag.x) / drag.step);
+          if (displacement !== 0 || drag.moved) {
+            drag.moved = true;
+            showWindow(Math.max(0, start) - displacement, Math.min(drag.count, timestamps.length));
+          }
+          aim(point.x, plotBounds(element.clientWidth));
+        }
+      } else if (!drag) {
+        const axisName = axisAt(point, bounds);
+        element.style.cursor = axisName ? "ns-resize" : "crosshair";
+        if (!axisName) aim(point.x, bounds);
+      }
+    });
+    element.addEventListener("pointerdown", event => {
+      if (!visible.length || event.button !== 0 || drag) return;
+      const point = pointer(event), bounds = plotBounds(element.clientWidth);
+      const axisName = axisAt(point, bounds);
+      if (!axisName) aim(point.x, bounds);
+      if (event.pointerType !== "mouse" || point.x < bounds.left || point.x > bounds.right && !axisName) return;
+      element.setPointerCapture(event.pointerId);
+      if (axisName) {
+        drag = {pointer: event.pointerId, axis: axisName, y: point.y, zoom: axisZoom.get(axisName) ?? 1};
+      } else {
+        drag = {pointer: event.pointerId, x: point.x, count: visible.length, first: visible[0], step: bounds.step};
+      }
+      element.style.cursor = axisName ? "ns-resize" : "grabbing";
+    });
+    element.addEventListener("lostpointercapture", event => {
+      if (drag?.pointer === event.pointerId) drag = null;
+      element.style.cursor = axisAt(pointer(event), plotBounds(element.clientWidth)) ? "ns-resize" : "crosshair";
+    });
     element.addEventListener("pointerleave", event => {
-      if (event.pointerType !== "mouse") return;
+      if (event.pointerType !== "mouse" || drag) return;
       cursor = null;
       queueDraw();
     });
+    element.addEventListener("dblclick", event => {
+      const hit = axisAt(pointer(event), plotBounds(element.clientWidth));
+      if (!hit) resetChart();
+      else {
+        axisZoom.delete(hit);
+        queueDraw();
+      }
+    });
     element.addEventListener("keydown", event => {
-      if (!visible.length || !["ArrowLeft", "ArrowRight", "Escape"].includes(event.key)) return;
+      if (!visible.length || !["ArrowLeft", "ArrowRight", "Escape", "Home", "+", "=", "-"].includes(event.key)) return;
       event.preventDefault();
+      if (event.key === "Home") return resetChart();
+      if (["+", "=", "-"].includes(event.key)) {
+        zoomTime(event.key === "-" ? 140 : -140, 0.5);
+        return;
+      }
       if (event.key === "Escape") cursor = null;
       else {
         const i = cursor ? visible.indexOf(cursor) : visible.length - 1;
