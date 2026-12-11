@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IM 盘中行情快照</title>
-  <link rel="stylesheet" href="./app.css?v=11">
+  <link rel="stylesheet" href="./app.css?v=12">
   <script src="./theme.js?v=3" defer></script>
-  <script src="./intraday.js?v=8" defer></script>
+  <script src="./intraday.js?v=9" defer></script>
   <script src="./volatility.js?v=3" defer></script>
   <script src="./surface.js?v=4" defer></script>
   <script src="./app.js?v=11" defer></script>
@@ -55,7 +55,7 @@
             <button type="button" data-range="60" aria-pressed="false">60 分钟</button>
             <button type="button" data-range="0" aria-pressed="true">全天</button>
             <button type="button" data-range="5d" aria-pressed="false">5 日</button>
-            <button type="button" id="chart-reset" title="恢复两张图的时间窗口和纵轴比例">复位</button>
+            <button type="button" id="chart-reset" title="恢复两张图的时间窗口、价格位置和纵轴比例">复位</button>
           </div>
         </div>
         <p id="history-note" class="caption" role="status" hidden></p>
@@ -73,7 +73,18 @@
           <button type="button" data-gex-level="put" aria-pressed="false" disabled>Put 墙</button>
           <button type="button" data-gex-level="flip" aria-pressed="false" disabled>Gamma Flip</button>
         </div>
-        <canvas id="candle" tabindex="0" role="img" aria-label="IM 分钟K线、平值隐波、成交量与持仓。右侧标注最新价、隐波、持仓和已开启的 GEX 点位。滚轮缩放时间，左键拖动平移，拖右侧刻度缩放纵轴。方向键移动光标，加减键缩放时间，Home 复位"></canvas>
+        <div class="intraday-plot">
+          <div id="oi-toolbar" class="oi-toolbar">
+            <div class="oi-switch" role="group" aria-label="持仓视图">
+              <button type="button" data-oi-view="total" aria-pressed="true">总持仓</button>
+              <button type="button" data-oi-view="net" aria-pressed="false">净增减</button>
+            </div>
+            <div class="oi-five">
+              <span>近 5 分钟净增减</span><output id="oi-five-change" aria-label="近 5 分钟净增减手数">—</output>
+            </div>
+          </div>
+          <canvas id="candle" tabindex="0" role="img" aria-label="IM 分钟K线、平值隐波、成交量与持仓。持仓支持总量折线与分钟净增减柱图。右侧标注最新价、隐波、持仓和已开启的 GEX 点位。滚轮缩放时间，左键拖动平移时间，价格区可上下平移 K 线，拖右侧刻度缩放纵轴。方向键移动光标，加减键缩放时间，Home 复位"></canvas>
+        </div>
         <div class="intraday-caption"><p id="bar-read" class="caption">等待分钟线</p><div class="intraday-legend"><span id="bar-iv" class="meta" hidden></span><span id="im-vwap" class="meta"></span></div></div>
       </section>
       <section class="panel judgment">

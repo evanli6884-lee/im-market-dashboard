@@ -67,7 +67,14 @@ main.shell{padding-top:19px;padding-bottom:30px}.replay{background:var(--card-so
 .chart-readout span,.chart-readout b{display:block;white-space:nowrap}
 .chart-readout span{color:var(--dim);font-size:10px}
 .chart-readout b{margin-top:2px;font-size:13px;color:var(--text)}
-#candle{height:350px}
+.intraday-plot{position:relative}
+.oi-toolbar{position:absolute;top:67%;left:0;right:4px;display:flex;align-items:center;justify-content:space-between;gap:6px;pointer-events:none}
+.oi-switch{display:flex;padding:2px;gap:1px;pointer-events:auto;border:1px solid var(--border);border-radius:7px;background:var(--inset)}
+.oi-switch button{font-size:11px;white-space:nowrap;border-color:transparent;color:var(--dim);background:transparent;padding:3px 7px}
+.oi-switch button[aria-pressed="true"]{background:var(--selected-bg);color:var(--active-text);border-color:var(--control-border)}
+.oi-five{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:11px;white-space:nowrap;pointer-events:auto}
+.oi-five output{font-size:12px;font-weight:700;color:var(--text);background:var(--inset);border:1px solid var(--border);border-radius:5px;padding:3px 6px}
+#candle{height:410px}
 #basis-chart{height:185px}
 #candle,#basis-chart{cursor:crosshair;touch-action:pan-y}
 #candle:focus-visible,#basis-chart:focus-visible{outline:1px solid var(--blue);outline-offset:2px}
@@ -76,7 +83,7 @@ main.shell{padding-top:19px;padding-bottom:30px}.replay{background:var(--card-so
 .intraday-caption .caption{margin-top:0}
 #im-vwap{color:var(--amber)}
 @media(max-width:950px){.chart-panel{order:-2}.basis-panel{order:-1}}
-@media(max-width:550px){.chart-readout{grid-template-columns:repeat(3,minmax(0,1fr))}#candle{height:294px}#basis-chart{height:165px}}
+@media(max-width:550px){.chart-readout{grid-template-columns:repeat(3,minmax(0,1fr))}#candle{height:354px}#basis-chart{height:165px}}
 
 .intraday-legend{display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center}
 #bar-iv{color:var(--iv)}

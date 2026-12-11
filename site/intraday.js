@@ -5,6 +5,8 @@ const intraday = (() => {
   const seriesColors = ["basis-a", "basis-b", "basis-c", "basis-d"];
   const plotLeft = 46, rightGutter = 57;
   let allBars = new Map();
+  let oiChanges = new Map();
+  let oiMode = "total";
   let latestQuote = null;
   let ivPoints = new Map();
   let ivTenor = null;
@@ -24,12 +26,16 @@ const intraday = (() => {
   let timeWindow = null;
   let firstVisible = 0;
   let drag = null;
+  let priceDomain;
+  let pricePan;
   let gammaSnapshot;
   let gammaExpiry;
   const gammaControls = document.getElementById("price-gex");
   const gammaButtons = [...gammaControls.querySelectorAll("button[data-gex-level]")];
   const gammaFields = {call: "call_wall", put: "put_wall", flip: "flip"};
   const enabledGamma = new Set(Object.keys(gammaFields));
+  const oiToolbar = document.getElementById("oi-toolbar");
+  const oiButtons = [...oiToolbar.querySelectorAll("button[data-oi-view]")];
   const axisZoom = new Map();
   const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
@@ -50,8 +56,9 @@ const intraday = (() => {
   function plotBands(id, height) {
     const bottom = height - 22;
     if (id === "basis-chart") return {basis: [14, bottom]};
-    const priceBottom = Math.round(height * 0.55), volBottom = Math.round(height * 0.76);
-    return {price: [16, priceBottom], volume: [priceBottom + 23, volBottom], oi: [volBottom + 22, bottom]};
+    const upperHeight = height - 60;
+    const priceBottom = Math.round(upperHeight * 0.55), volBottom = Math.round(upperHeight * 0.76);
+    return {price: [16, priceBottom], volume: [priceBottom + 23, volBottom], oi: [volBottom + 38, bottom]};
   }
 
   function clipPanel(chart, top, bottom, draw) {
@@ -68,8 +75,9 @@ const intraday = (() => {
     const {ctx, left, right} = chart;
     const zoom = axisZoom.get(name) ?? 1;
     const center = name === "volume" ? 0 : (min + max) / 2;
-    min = center + (min - center) * zoom;
-    max = center + (max - center) * zoom;
+    const offset = name === "price" ? pricePan?.offset ?? 0 : 0;
+    min = center + offset + (min - center) * zoom;
+    max = center + offset + (max - center) * zoom;
     const y = value => bottom - (value - min) / (max - min) * (bottom - top);
     for (let j = 0; j < ticks; j += 1) {
       const value = min + (max - min) * j / (ticks - 1);
@@ -265,12 +273,50 @@ const intraday = (() => {
     return marks;
   }
 
+  function holdingsChart(chart, bars, idx, top, bottom, width) {
+    const {ctx, left, right, x} = chart;
+    const net = oiMode === "net";
+    const values = net ? visible.map(ts => oiChanges.get(ts)) : bars.map(bar => bar?.oi);
+    const valid = values.filter(Number.isFinite);
+    if (!valid.length) {
+      label(ctx, net ? "等待连续两分钟持仓" : "暂无持仓数据", left, top + 14);
+      return null;
+    }
+    if (net) {
+      const limit = Math.max(1, ...valid.map(Math.abs)) * 1.1;
+      const y = axis(chart, top, bottom, -limit, limit, 3, n => signed(n, "", 0), "oi");
+      const zero = y(0);
+      line(ctx, left, zero, right, zero, color("axis-zero"));
+      clipPanel(chart, top, bottom, () => {
+        values.forEach((value, i) => {
+          if (value == null) return;
+          const at = y(value);
+          ctx.fillStyle = color(value === 0 ? "dim" : value > 0 ? "up" : "down");
+          ctx.fillRect(x(i) - width / 2, Math.min(zero, at), width, Math.max(1, Math.abs(zero - at)));
+        });
+        dot(chart, idx, y, values[idx], color("text"));
+      });
+      return null;
+    }
+    const [min, max] = extent(valid, 1);
+    const y = axis(chart, top, bottom, min, max, 2, n => fixed(n, 0), "oi");
+    clipPanel(chart, top, bottom, () => {
+      trace(chart, values, y, color("blue"));
+      dot(chart, idx, y, values[idx], color("blue"));
+    });
+    const i = values.findLastIndex(Number.isFinite);
+    return {x: x(i), y: y(values[i]), text: fixed(values[i], 0), color: color("blue")};
+  }
+
   function charts(idx) {
     const chart = plot("candle");
     const {ctx, w, h, left, right, step, x} = chart;
+    const {price: [priceTop, priceBottom], volume: [volTop, volBottom], oi: [oiTop, bottom]} = plotBands("candle", h);
+    oiToolbar.style.top = (volBottom + 8) + "px";
     const bars = visible.map(ts => allBars.get(ts));
     const valid = bars.filter(Boolean);
     if (!valid.length) {
+      priceDomain = null;
       empty(ctx, w, h, "等待有效分钟线");
       return;
     }
@@ -284,14 +330,14 @@ const intraday = (() => {
     const delta = latestQuote?.return ?? (latestPrice - last.open);
     const priceColor = color(delta < 0 ? "down" : "up");
 
-    const {price: [priceTop, priceBottom], volume: [volTop, volBottom], oi: [oiTop, bottom]} = plotBands("candle", h);
     const levels = [...enabledGamma].map(name => ({
       point: gammaSnapshot?.[gammaFields[name]], color: color("gex-" + name)
     })).filter(level => Number.isFinite(level.point));
     const prices = valid.flatMap(b => b.vwap == null ? [b.low, b.high] : [b.low, b.high, b.vwap]);
     prices.push(latestPrice);
     prices.push(...levels.map(level => level.point));
-    const [low, high] = extent(prices, 0.5);
+    priceDomain = pricePan?.domain ?? extent(prices, 0.5);
+    const [low, high] = priceDomain;
     const yPrice = axis(chart, priceTop, priceBottom, low, high, 5, n => fixed(n, 1), "price");
     const levelMarks = gammaGuides(chart, levels, yPrice, priceTop, priceBottom);
     const ivValues = visible.map(ts => ivPoints.get(ts));
@@ -311,7 +357,6 @@ const intraday = (() => {
 
     label(ctx, "价格 · 点", left, 10);
     label(ctx, "成交量 · 手", left, volTop - 8);
-    label(ctx, "持仓 · 手", left, oiTop - 8);
     line(ctx, left, priceBottom + 6, right, priceBottom + 6);
     line(ctx, left, volBottom + 5, right, volBottom + 5);
 
@@ -349,20 +394,7 @@ const intraday = (() => {
       }
     });
 
-    const oi = valid.map(bar => bar.oi).filter(value => value != null);
-    let oiMark;
-    if (oi.length) {
-      const [min, max] = extent(oi, 1);
-      const yOi = axis(chart, oiTop, bottom, min, max, 2, n => fixed(n, 0), "oi");
-      clipPanel(chart, oiTop, bottom, () => {
-        trace(chart, bars.map(bar => bar?.oi), yOi, color("blue"));
-        dot(chart, idx, yOi, bars[idx]?.oi, color("blue"));
-      });
-      const i = bars.findLastIndex(bar => bar?.oi != null);
-      oiMark = {x: x(i), y: yOi(bars[i].oi), text: fixed(bars[i].oi, 0), color: color("blue")};
-    } else {
-      label(ctx, "暂无持仓数据", left, bottom);
-    }
+    const oiMark = holdingsChart(chart, bars, idx, oiTop, bottom, barWidth);
     finish(chart, idx, priceTop, bottom);
     const priceMarks = [{x: priceStart, y: yPrice(latestPrice), text: fixed(latestPrice, 1), color: priceColor}];
     if (ivY) {
@@ -414,9 +446,8 @@ const intraday = (() => {
   function showValues(ts) {
     const bar = allBars.get(ts);
     const before = bar && allBars.get(visibleDateBefore(bar.ts));
-    const change = (now, prior) => now == null || prior == null ? null : now - prior;
-    const priceChange = change(bar?.close, before?.close);
-    const oiChange = change(bar?.oi, before?.oi);
+    const priceChange = bar && before ? bar.close - before.close : null;
+    const oiChange = oiChanges.get(ts);
     put("bar-time", ts ? readTime(ts) : "—");
     put("bar-close", fixed(bar?.close, 1));
     put("bar-price-delta", signed(priceChange, " 点", 1), priceChange);
@@ -494,6 +525,7 @@ const intraday = (() => {
   function resetChart() {
     timeWindow = null;
     axisZoom.clear();
+    pricePan = null;
     applyRange();
   }
 
@@ -514,6 +546,28 @@ const intraday = (() => {
       return button;
     });
     legend.replaceChildren(...buttons);
+  }
+
+  function updateHoldings(latest) {
+    oiChanges = new Map();
+    let prior;
+    for (const ts of timestamps) {
+      const bar = allBars.get(ts);
+      if (!bar) continue;
+      if (Number.isFinite(bar.oi) && Number.isFinite(prior?.oi) &&
+          Date.parse(ts) - Date.parse(prior.ts) === 60_000) {
+        oiChanges.set(ts, bar.oi - prior.oi);
+      }
+      prior = bar;
+    }
+    const end = timestamps.indexOf(latest?.ts);
+    const start = timestamps[end - 5];
+    const complete = start && timestamps.slice(end - 4, end + 1).every(ts => oiChanges.has(ts));
+    const change = complete ? latest.oi - allBars.get(start).oi : null;
+    const text = signed(change, " 手", 0);
+    const output = $("oi-five-change");
+    if (output.textContent !== text) put(output.id, text, change);
+    output.title = complete ? clock(start) + "–" + clock(latest.ts) : "需要 6 个连续的分钟持仓读数";
   }
 
   function rebuild(view) {
@@ -541,6 +595,7 @@ const intraday = (() => {
     const keys = new Set(allBars.keys());
     series.forEach(row => row.points.forEach((_, ts) => keys.add(ts)));
     timestamps = Array.from(keys).sort();
+    updateHoldings(view.bars.at(-1));
     $("history-note").hidden = range !== "5d";
     if (range === "5d") {
       const dates = new Set(timestamps.map(ts => ts.slice(0, 10)));
@@ -580,6 +635,7 @@ const intraday = (() => {
       historyRetry = 0;
       timeWindow = null;
       axisZoom.clear();
+      pricePan = null;
     }
     if (range === "5d") loadHistory();
     rebuild(view);
@@ -591,12 +647,21 @@ const intraday = (() => {
     range = button.dataset.range === "5d" ? "5d" : Number(button.dataset.range);
     timeWindow = null;
     axisZoom.clear();
+    pricePan = null;
     for (const other of document.querySelectorAll("#chart-ranges button[data-range]")) {
       other.setAttribute("aria-pressed", other === button);
     }
     if (lastView) update(lastView);
   });
   document.getElementById("chart-reset").addEventListener("click", resetChart);
+  oiToolbar.addEventListener("click", event => {
+    const button = event.target.closest("button[data-oi-view]");
+    if (!button || oiMode === button.dataset.oiView) return;
+    oiMode = button.dataset.oiView;
+    axisZoom.delete("oi");
+    for (const item of oiButtons) item.setAttribute("aria-pressed", item === button);
+    queueDraw();
+  });
 
   for (const id of ["candle", "basis-chart"]) {
     const element = document.getElementById(id);
@@ -642,6 +707,14 @@ const intraday = (() => {
             drag.moved = true;
             showWindow(Math.max(0, start) - displacement, Math.min(drag.count, timestamps.length));
           }
+          if (drag.price) {
+            const dy = point.y - drag.price.y;
+            if (Math.abs(dy) >= 3 || drag.price.moved) {
+              drag.price.moved = true;
+              pricePan = {domain: drag.price.domain, offset: drag.price.offset + dy * drag.price.pointsPerPixel};
+              queueDraw();
+            }
+          }
           aim(point.x, plotBounds(element.clientWidth));
         }
       } else if (!drag) {
@@ -661,6 +734,14 @@ const intraday = (() => {
         drag = {pointer: event.pointerId, axis: axisName, y: point.y, zoom: axisZoom.get(axisName) ?? 1};
       } else {
         drag = {pointer: event.pointerId, x: point.x, count: visible.length, first: visible[0], step: bounds.step};
+        if (id === "candle" && priceDomain) {
+          const [top, bottom] = plotBands(id, element.clientHeight).price;
+          if (point.y >= top && point.y <= bottom) {
+            const [low, high] = priceDomain;
+            drag.price = {domain: priceDomain, offset: pricePan?.offset ?? 0, y: point.y,
+              pointsPerPixel: (high - low) * (axisZoom.get("price") ?? 1) / (bottom - top)};
+          }
+        }
       }
       element.style.cursor = axisName ? "ns-resize" : "grabbing";
     });
@@ -678,6 +759,7 @@ const intraday = (() => {
       if (!hit) resetChart();
       else {
         axisZoom.delete(hit);
+        if (hit === "price") pricePan = null;
         queueDraw();
       }
     });
