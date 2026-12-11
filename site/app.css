@@ -73,6 +73,8 @@ main.shell{padding-top:19px;padding-bottom:30px}.replay{background:var(--card-so
 #basis-contracts button::before{display:inline-block;content:"";width:7px;height:7px;margin-right:5px;border-radius:50%;background:var(--series-color)}
 #basis-contracts button[aria-pressed="false"]::before{opacity:.35}
 #basis-contracts button[aria-pressed="true"]{border-color:var(--series-color)}
+#basis-contracts button:disabled{opacity:.5;cursor:default}
+.basis-distribution{margin:0 0 4px}
 .chart-readout{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:8px 0 6px}
 .chart-readout div{border:1px solid var(--border);background:var(--inset);border-radius:6px;padding:5px 7px;min-width:0}
 .chart-readout span,.chart-readout b{display:block;white-space:nowrap}

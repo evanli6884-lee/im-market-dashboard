@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IM 盘中行情快照</title>
-  <link rel="stylesheet" href="./app.css?v=15">
+  <link rel="stylesheet" href="./app.css?v=16">
   <script src="./theme.js?v=3" defer></script>
-  <script src="./intraday.js?v=12" defer></script>
+  <script src="./intraday.js?v=13" defer></script>
   <script src="./volatility.js?v=6" defer></script>
   <script src="./surface.js?v=5" defer></script>
   <script src="./decisions.js?v=1" defer></script>
@@ -112,10 +112,11 @@
         <div class="scroll"><table><thead><tr><th>合约</th><th>最新价</th><th>基差</th><th>年化</th><th>日增仓</th><th>持仓占比</th></tr></thead><tbody id="basis"></tbody></table></div>
         <p id="roll" class="caption">等待近月及次月同日数据</p>
         <div class="basis-heading">
-          <div><h3>盘中基差曲线</h3><span class="meta">期货减现货 · 同分钟收盘价 · 点</span></div>
-          <div id="basis-contracts" class="chart-controls" role="group" aria-label="选择基差合约"></div>
+          <div><h3>盘中基差曲线</h3><span id="basis-mode" class="meta">单选看基差 · 双选看两合约基差之差</span></div>
+          <div id="basis-contracts" class="chart-controls" role="group" aria-label="选择一到两个基差合约"></div>
         </div>
-        <canvas id="basis-chart" tabindex="0" role="img" aria-label="IM 各月份基差曲线，右侧标注各曲线最新基差点数。滚轮缩放时间，左键拖动平移，拖右侧刻度缩放纵轴。方向键移动光标，加减键缩放时间，Home 复位"></canvas>
+        <p id="basis-distribution" class="meta basis-distribution" hidden></p>
+        <canvas id="basis-chart" tabindex="0" role="img" aria-label="IM 单合约基差或双合约基差之差，左侧为历史百分位，右侧为点数。滚轮缩放时间，左键拖动平移，拖右侧刻度缩放纵轴。方向键移动光标，加减键缩放时间，Home 复位"></canvas>
         <p id="basis-read" class="caption">等待同分钟期货和现货</p>
       </section>
       <section class="panel">

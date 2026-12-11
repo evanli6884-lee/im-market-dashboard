@@ -3,6 +3,7 @@
 const intraday = (() => {
   const color = deskTheme.color;
   const seriesColors = ["basis-a", "basis-b", "basis-c", "basis-d"];
+  const minBasisSamples = 10;
   const plotLeft = 46, rightGutter = 57;
   let allBars = new Map();
   let oiChanges = new Map();
@@ -74,7 +75,7 @@ const intraday = (() => {
     ctx.restore();
   }
 
-  function axis(chart, top, bottom, min, max, ticks, format, name) {
+  function axis(chart, top, bottom, min, max, ticks, format, name, leftFormat) {
     const {ctx, left, right} = chart;
     const zoom = axisZoom.get(name) ?? 1;
     const center = name === "volume" ? 0 : (min + max) / 2;
@@ -82,10 +83,16 @@ const intraday = (() => {
     min = center + offset + (min - center) * zoom;
     max = center + offset + (max - center) * zoom;
     const y = value => bottom - (value - min) / (max - min) * (bottom - top);
+    let prior;
     for (let j = 0; j < ticks; j += 1) {
       const value = min + (max - min) * j / (ticks - 1);
       line(ctx, left, y(value), right, y(value), color("grid-line"));
       label(ctx, format(value), right + 4, y(value) + 4);
+      if (leftFormat) {
+        const text = leftFormat(value);
+        if (text !== prior) label(ctx, text, left - ctx.measureText(text).width - 5, y(value) + 4);
+        prior = text;
+      }
     }
     return y;
   }
@@ -413,15 +420,76 @@ const intraday = (() => {
     if (oiMark) markLatest(chart, [oiMark], oiTop, bottom);
   }
 
-  function basisChart(idx) {
+  function basisSelection() {
+    const active = series.filter(row => selected.has(row.symbol));
+    const [first, second] = active;
+    if (!first) return null;
+    const archive = lastView?.basis_reference;
+    const near = archive?.series?.[first.symbol], far = second ? archive?.series?.[second.symbol] : null;
+    const samples = [];
+    const dates = [];
+    const difference = (a, b) => Math.round((a - b) * 1000) / 1000;
+    if (near && (!second || far)) {
+      near.forEach((value, i) => {
+        if (Number.isFinite(value) && (!second || Number.isFinite(far[i]))) {
+          samples.push(second ? difference(value, far[i]) : value);
+          dates.push(archive.dates[i]);
+        }
+      });
+      samples.sort((a, b) => a - b);
+    }
+    return {
+      label: second ? first.symbol + " − " + second.symbol : first.symbol,
+      spread: Boolean(second),
+      color: color(first.color),
+      valueAt(ts) {
+        const a = first.points.get(ts);
+        const b = second?.points.get(ts);
+        if (!second) return a;
+        return Number.isFinite(a) && Number.isFinite(b) ? difference(a, b) : null;
+      },
+      samples, dates,
+    };
+  }
+
+  function basisPercentile(values, current) {
+    let rank = 0;
+    for (const value of values) {
+      if (value > current) break;
+      rank += value === current ? .5 : 1;
+    }
+    return "P" + Math.round(rank / values.length * 100);
+  }
+
+  function basisQuantile(values, fraction) {
+    const position = (values.length - 1) * fraction, lower = Math.floor(position);
+    return values[lower] + (values[Math.ceil(position)] - values[lower]) * (position - lower);
+  }
+
+  function basisChart(idx, basis) {
     const chart = plot("basis-chart");
     const {ctx, w, h, left, right} = chart;
-    const active = series.filter(row => selected.has(row.symbol));
-    const values = active.map(row => visible.map(ts => row.points.get(ts)));
-    const finite = values.flat().filter(value => value != null);
+    const values = basis ? visible.map(basis.valueAt) : [];
+    const finite = values.filter(Number.isFinite);
+    const samples = basis?.samples ?? [];
+    const qualified = samples.length >= minBasisSamples;
+    const bounds = qualified ? [.1, .5, .9].map(p => basisQuantile(samples, p)) : null;
+    put("basis-mode", basis?.spread ? basis.label + " · 近月基差减远月基差" : basis
+      ? basis.label + " · 期货减现货" : "单选看基差 · 双选看两合约基差之差");
+    const reference = $("basis-distribution");
+    const note = bounds
+      ? "历史收盘 P10–P90 " + signed(bounds[0], "", 1) + " 至 " + signed(bounds[2], " 点", 1) +
+        " · 中位 " + signed(bounds[1], " 点", 1) + " · " + samples.length + " 日" +
+        (samples.length < 20 ? "（样本较少）" : "")
+      : "历史百分位暂不可用 · " + samples.length + " 个收盘样本，至少需 " + minBasisSamples + " 个";
+    reference.hidden = !basis;
+    if (reference.textContent !== note) reference.textContent = note;
+    reference.title = basis?.dates.length
+      ? basis.dates[0] + " 至 " + basis.dates.at(-1) + " · 前 60 个交易日的同合约收盘 · 左轴为历史百分位"
+      : "按前 60 个交易日的同合约收盘计算";
     if (!finite.length) {
       const message = !series.length ? "等待期货和现货的同分钟收盘价"
-        : !active.length ? "选择合约以显示基差" : "当前时段暂无已对齐基差";
+        : !basis ? "选择合约以显示曲线" : "当前时段暂无已对齐数据";
       empty(ctx, w, h, message);
       return;
     }
@@ -430,26 +498,29 @@ const intraday = (() => {
     if (min > 0 && min < margin) min = 0;
     if (max < 0 && max > -margin) max = 0;
     const {basis: [top, bottom]} = plotBands("basis-chart", h);
-    const y = axis(chart, top, bottom, min, max, 4, n => fixed(n, 1), "basis");
-    const marks = [];
+    const y = axis(chart, top, bottom, min, max, 4, n => fixed(n, 1), "basis",
+      qualified ? n => basisPercentile(samples, n) : null);
     clipPanel(chart, top, bottom, () => {
+      if (bounds) {
+        ctx.fillStyle = basis.color;
+        ctx.globalAlpha = .09;
+        ctx.fillRect(left, y(bounds[2]), right - left, y(bounds[0]) - y(bounds[2]));
+        ctx.globalAlpha = 1;
+        ctx.setLineDash([4, 4]);
+        line(ctx, left, y(bounds[1]), right, y(bounds[1]), color("guide"));
+        ctx.setLineDash([]);
+      }
       if (y(0) >= top && y(0) <= bottom) line(ctx, left, y(0), right, y(0), color("axis-zero"));
-      active.forEach((item, i) => {
-        const points = values[i], ink = color(item.color);
-        trace(chart, points, y, ink);
-        dot(chart, idx, y, points[idx], ink);
-        const last = points.findLastIndex(value => value != null);
-        if (last >= 0) {
-          const value = points[last];
-          marks.push({x: chart.x(last), y: y(value), text: signed(value, "", 1), color: ink});
-        }
-      });
+      trace(chart, values, y, basis.color);
+      dot(chart, idx, y, values[idx], basis.color);
     });
     finish(chart, idx, top, bottom);
-    markLatest(chart, marks, top, bottom);
+    const last = values.findLastIndex(Number.isFinite);
+    const value = values[last];
+    markLatest(chart, [{x: chart.x(last), y: y(value), text: signed(value, "", 1), color: basis.color}], top, bottom);
   }
 
-  function showValues(ts) {
+  function showValues(ts, basis) {
     const bar = allBars.get(ts);
     const before = bar && allBars.get(visibleDateBefore(bar.ts));
     const priceChange = bar && before ? bar.close - before.close : null;
@@ -470,10 +541,13 @@ const intraday = (() => {
       (ivValue == null ? "—" : fixed(ivValue, 2) + "%" + (ivTime === ts ? "" : " · " + readTime(ivTime))));
     put("bar-read", bar ? "开 " + fixed(bar.open) + " · 高 " + fixed(bar.high) +
       " · 低 " + fixed(bar.low) + " · VWAP " + fixed(bar.vwap) : "等待分钟线");
-    const active = series.filter(row => selected.has(row.symbol));
-    const readout = ts && active.length
-      ? readTime(ts) + " · " + active.map(row => row.symbol + " " + signed(row.points.get(ts), " 点", 1)).join(" ｜ ")
-      : "期货分钟收盘价减中证1000现货同分钟收盘价";
+    const at = cursor || (basis && visible.findLast(time => Number.isFinite(basis.valueAt(time))));
+    const value = at ? basis?.valueAt(at) : null;
+    const rank = Number.isFinite(value) && basis.samples.length >= minBasisSamples
+      ? " · 历史 " + basisPercentile(basis.samples, value) +
+        " · 距中位 " + signed(value - basisQuantile(basis.samples, .5), " 点", 1) : "";
+    const readout = at && basis ? readTime(at) + " · " + basis.label + " " + signed(value, " 点", 1) + rank
+      : "按同一分钟收盘价计算";
     put("basis-read", readout);
   }
 
@@ -486,9 +560,10 @@ const intraday = (() => {
 
   function draw() {
     const i = visible.indexOf(cursor);
+    const basis = basisSelection();
     charts(i);
-    basisChart(i);
-    showValues(visible[i] ?? visible.at(-1));
+    basisChart(i, basis);
+    showValues(visible[i] ?? visible.at(-1), basis);
   }
 
   function queueDraw() {
@@ -540,17 +615,26 @@ const intraday = (() => {
     const buttons = series.map(row => {
       const button = document.createElement("button");
       button.type = "button";
+      button.value = row.symbol;
       button.textContent = row.symbol;
       button.style.setProperty("--series-color", "var(--" + row.color + ")");
-      button.setAttribute("aria-pressed", selected.has(row.symbol));
       button.addEventListener("click", () => {
         if (selected.has(row.symbol)) selected.delete(row.symbol);
-        else selected.add(row.symbol);
-        button.setAttribute("aria-pressed", selected.has(row.symbol));
+        else if (selected.size < 2) selected.add(row.symbol);
+        refreshButtons();
         draw();
       });
       return button;
     });
+    function refreshButtons() {
+      for (const button of buttons) {
+        const active = selected.has(button.value);
+        button.setAttribute("aria-pressed", active);
+        button.disabled = !active && selected.size === 2;
+        button.title = button.disabled ? "先取消一个已选合约" : "";
+      }
+    }
+    refreshButtons();
     legend.replaceChildren(...buttons);
   }
 
@@ -619,7 +703,7 @@ const intraday = (() => {
     }));
     if (previous !== series.map(row => row.symbol).join(",")) {
       const retained = series.filter(row => selected.has(row.symbol));
-      selected = new Set((retained.length ? retained : series.slice(0, 2)).map(row => row.symbol));
+      selected = new Set((retained.length ? retained : series.slice(0, 1)).map(row => row.symbol));
       setupLegend();
     }
     const keys = new Set(allBars.keys());
