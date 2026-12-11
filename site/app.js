@@ -41,13 +41,15 @@ function paint(v) {
   view = v;
   const s = v.state, m = v.main, b = v.breadth, surface = displayedSurface(v);
   const stale = Date.now() - Date.parse(v.asof) > 10 * 60 * 1000;
-  put("mode", stale ? "上一份行情快照" : "行情快照");
+  const closing = v.market_status === "lunch" || v.market_status === "closed";
+  put("mode", closing ? (v.market_status === "lunch" ? "午间休市 · 最后行情" : "收盘 · 最后行情")
+    : stale ? "上一份行情快照" : "行情快照");
   put("asof", v.asof.slice(0, 10) + " " + v.asof.slice(11, 19) + " 北京时间");
   const nearExpiry = v.primary_expiry ?? v.option_table?.expiries?.[0]?.expiry;
   const hasNearIV = surface.some(row => row.expiry === nearExpiry && row.atm != null);
   const missing = v.missing.filter(name => name !== "近月 MO 隐波" || !hasNearIV);
   const notes = [...v.notes, ...(missing.length ? ["缺失或过期 · " + missing.join("、")] : [])];
-  if (stale) notes.unshift("快照已超过 10 分钟。休市或发布延迟时保留上次数据");
+  if (stale && !closing) notes.unshift("快照已超过 10 分钟。休市或发布延迟时保留上次数据");
   put("data-note", notes.join(" ｜ "));
   $("data-note").hidden = !notes.length;
   put("contract", m?.symbol ?? "");
@@ -70,7 +72,8 @@ function paint(v) {
   list("risks", s.risks, "暂无新增风险信号");
   $("watch-box").hidden = !s.watch;
   put("watch", s.watch ?? "");
-  list("events", s.events.map(event => event[1]), "暂无触发");
+  put("judgment-at", s.code ? clock(v.asof) : "");
+  decisionLog.update(v);
   $("model-box").hidden = !v.ai;
   if (v.ai) {
     put("model", v.ai.text);

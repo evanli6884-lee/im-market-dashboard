@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IM 盘中行情快照</title>
-  <link rel="stylesheet" href="./app.css?v=12">
+  <link rel="stylesheet" href="./app.css?v=13">
   <script src="./theme.js?v=3" defer></script>
   <script src="./intraday.js?v=10" defer></script>
   <script src="./volatility.js?v=3" defer></script>
   <script src="./surface.js?v=4" defer></script>
-  <script src="./app.js?v=11" defer></script>
+  <script src="./decisions.js?v=1" defer></script>
+  <script src="./app.js?v=12" defer></script>
 </head>
 <body>
   <header class="top">
@@ -88,13 +89,20 @@
         <div class="intraday-caption"><p id="bar-read" class="caption">等待分钟线</p><div class="intraday-legend"><span id="bar-iv" class="meta" hidden></span><span id="im-vwap" class="meta"></span></div></div>
       </section>
       <section class="panel judgment">
-        <div class="heading"><h2>盘中判断</h2><span class="tag" id="confidence">—</span></div>
+        <div class="heading"><h2>盘中判断</h2><div class="judgment-meta"><time id="judgment-at" class="meta"></time><span class="tag" id="confidence">—</span></div></div>
         <strong class="state" id="state">—</strong>
         <h3>盘面证据</h3><ul id="signals"></ul>
         <h3>需要核对</h3><ul id="risks"></ul>
         <div id="watch-box" hidden><h3>下一步观察</h3><p id="watch"></p></div>
         <div id="model-box" hidden><h3>AI 解读 <time id="model-time"></time></h3><p id="model"></p></div>
-        <div class="events"><h3>当前异常</h3><ul id="events"></ul></div>
+        <section id="decision-history" class="decision-history" aria-labelledby="decision-title" hidden>
+          <h3 id="decision-title">判断记录</h3>
+          <div id="decision-scroll" class="decision-scroll" role="region" aria-labelledby="decision-title" tabindex="0">
+            <p id="decision-empty" class="meta">等待判断记录</p>
+            <div id="decision-entries" class="decision-entries"></div>
+            <button id="decision-more" type="button" hidden>查看更早记录</button>
+          </div>
+        </section>
       </section>
       <section class="panel basis-panel">
         <div class="heading"><h2>IM 基差与移仓</h2><span class="meta" id="spot">中证1000现货 —</span></div>

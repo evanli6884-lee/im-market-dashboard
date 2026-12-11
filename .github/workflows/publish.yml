@@ -28,7 +28,7 @@ jobs:
         id: snapshot
         run: |
           python3 - <<'PY'
-          from datetime import datetime, timezone
+          from datetime import datetime, time, timezone
           from pathlib import Path
           import base64
           import gzip
@@ -53,10 +53,19 @@ jobs:
               raise SystemExit("Snapshot exceeds size limit")
           snapshot = json.loads(content)
           asof = datetime.fromisoformat(snapshot["asof"])
-          age = (datetime.now(timezone.utc) - asof).total_seconds()
-          if snapshot["asof"] != payload["asof"] or not -5 <= age <= 600:
+          now = datetime.now(timezone.utc)
+          age = (now - asof).total_seconds()
+          if snapshot["asof"] != payload["asof"] or age < -5:
               raise SystemExit("Snapshot timestamp is stale or invalid")
-          if snapshot["mode"] != "live" or not snapshot["eligible"] or not snapshot["main"]["fresh"]:
+          if snapshot["mode"] != "live" or not snapshot["main"]["fresh"]:
+              raise SystemExit("Expected a valid market snapshot")
+          if snapshot.get("session_close"):
+              close_times = {"lunch": time(11, 30), "closed": time(15)}
+              if (snapshot["eligible"] or asof.weekday() >= 5 or asof.date() != now.astimezone(asof.tzinfo).date()
+                  or asof.time() != close_times.get(snapshot.get("market_status"))
+                  or not snapshot["bars"] or snapshot["bars"][-1]["ts"] != snapshot["asof"]):
+                  raise SystemExit("Expected the last completed bar at the trading-session close")
+          elif not snapshot["eligible"] or age > 600:
               raise SystemExit("Expected a fresh trading-session snapshot")
           Path("site/snapshot.json").write_bytes(content)
           if "history_asset" in payload:
@@ -67,6 +76,8 @@ jobs:
               with open(os.environ["GITHUB_OUTPUT"], "a") as out:
                   print("history_asset=" + asset, file=out)
           PY
+      - name: Update public decision history
+        run: python3 .github/scripts/decision_history.py
       - name: Include five-day chart history
         if: steps.snapshot.outputs.history_asset != ''
         env:
