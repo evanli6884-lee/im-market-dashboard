@@ -58,7 +58,7 @@ const intraday = (() => {
     if (id === "basis-chart") return {basis: [14, bottom]};
     const upperHeight = height - 60;
     const priceBottom = Math.round(upperHeight * 0.55), volBottom = Math.round(upperHeight * 0.76);
-    return {price: [16, priceBottom], volume: [priceBottom + 23, volBottom], oi: [volBottom + 38, bottom]};
+    return {price: [16, priceBottom], volume: [priceBottom + 23, volBottom], oi: [volBottom + 44, bottom]};
   }
 
   function clipPanel(chart, top, bottom, draw) {
