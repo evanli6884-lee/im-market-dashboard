@@ -158,7 +158,7 @@ const moSurface = (() => {
     write(card, "forward", "远期 " + fixed(row.forward));
     const dayChange = row.atm != null && row.prior_atm != null ? row.atm - row.prior_atm : null;
     write(card, "atm", row.atm == null ? "—" : fixed(row.atm, 2) + "%");
-    card.querySelector('[data-surface="atm"]').title = row.replay ? "最靠近远期价的行权价隐波" : "OpenVLab 平值隐波";
+    card.querySelector('[data-surface="atm"]').title = row.replay ? "最靠近远期价的行权价隐波" : "平值隐波";
     write(card, "daychange", signed(dayChange, " pp"));
     chart.setAttribute("aria-label", code + " 理论隐波曲线与持仓。用左右方向键切换行权价");
     const model = {card, chart, row, active: null};
@@ -331,7 +331,7 @@ const moSurface = (() => {
     document.getElementById("mo-replay-legend").textContent = frame ? "归档隐波" : "当日理论隐波";
     updateControls();
     if (!surfaces.length) {
-      sourceTime.textContent = frame ? "该时刻没有可用的曲面切片" : "等待 OpenVLab 曲面";
+      sourceTime.textContent = frame ? "该时刻没有可用的曲面切片" : "等待曲面数据";
       if (views.length) cards.replaceChildren();
       views = [];
       signature = "";
@@ -339,7 +339,7 @@ const moSurface = (() => {
     }
     if (frame) {
       const prior = surfaces.find(row => row.prior_date)?.prior_date;
-      sourceTime.textContent = "OpenVLab 回放 · " + frame[0].slice(0, 10) + " " + frame[0].slice(11, 19) +
+      sourceTime.textContent = "曲面回放 · " + frame[0].slice(0, 10) + " " + frame[0].slice(11, 19) +
         (prior ? " · 上日 " + prior : "");
     } else {
       const start = surfaces.map(row => row.asof).sort().at(-1);

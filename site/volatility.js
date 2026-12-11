@@ -1,6 +1,6 @@
 "use strict";
 
-const openvlabVolatility = (() => {
+const volatilityIndicators = (() => {
   let indicatorRows = [];
   let indicatorChoices = "";
   let choice = "auto";
@@ -64,7 +64,7 @@ const openvlabVolatility = (() => {
       ["iv-pct", "iv_percentile"], ["skew-pct", "skew_percentile"]]) {
       el("ov-ind-" + id).title = value[field] == null ? "" : formatTime(times[field] ?? value.fetched_at) + " 北京时间";
     }
-    el("ov-ind-time").textContent = "OpenVLab · MO" + row.exp.slice(2) + " · " +
+    el("ov-ind-time").textContent = "MO" + row.exp.slice(2) + " · " +
       (heldSnapshot || !recent(value.fetched_at) ? "最后有效读数 " : "读取 ") +
       formatTime(value.fetched_at) + " 北京时间";
   }
@@ -95,12 +95,5 @@ const openvlabVolatility = (() => {
     renderIndicators();
   });
 
-  function update(snapshot) {
-    updateIndicators(snapshot);
-    const symbol = snapshot.main?.symbol;
-    el("ov-gex-link").href = /^IM[0-9]{4}$/.test(symbol || "")
-      ? "https://www.openvlab.cn/gex/lens/" + symbol
-      : "https://www.openvlab.cn/volatility/analysis/IM";
-  }
-  return {update, officialSurface};
+  return {update: updateIndicators, officialSurface};
 })();

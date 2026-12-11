@@ -466,7 +466,7 @@ const intraday = (() => {
     $("bar-iv").hidden = !showIv;
     const ivLabel = ivTenor ? "MO" + ivTenor : "同月 MO";
     const ivKind = ivTime && !ivTime.startsWith(lastView.asof.slice(0, 10)) ? "估算平值隐波 " : "平值隐波 ";
-    put("bar-iv", "OpenVLab · " + ivLabel + " " + ivKind +
+    put("bar-iv", ivLabel + " " + ivKind +
       (ivValue == null ? "—" : fixed(ivValue, 2) + "%" + (ivTime === ts ? "" : " · " + readTime(ivTime))));
     put("bar-read", bar ? "开 " + fixed(bar.open) + " · 高 " + fixed(bar.high) +
       " · 低 " + fixed(bar.low) + " · VWAP " + fixed(bar.vwap) : "等待分钟线");

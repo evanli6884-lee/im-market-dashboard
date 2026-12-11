@@ -57,6 +57,7 @@ main.shell{padding-top:19px;padding-bottom:30px}.replay{background:var(--card-so
 .decision-entries details[open]{background:var(--inset)}
 .decision-entries ul{padding:0 8px 8px 21px;font-size:11px}
 #decision-more{margin:7px 0 2px;font-size:11px}
+.demo-footer{padding-bottom:14px;text-align:center;color:var(--dim);font-size:13px}
 .chart-controls{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
 .chart-controls button{font-size:11px;min-height:28px;color:var(--dim);white-space:nowrap}
 .chart-controls button[aria-pressed="true"]{background:var(--selected-bg);color:var(--active-text);border-color:var(--accent-border)}

@@ -4,18 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IM 盘中行情快照</title>
-  <link rel="stylesheet" href="./app.css?v=14">
+  <link rel="stylesheet" href="./app.css?v=15">
   <script src="./theme.js?v=3" defer></script>
-  <script src="./intraday.js?v=11" defer></script>
-  <script src="./volatility.js?v=5" defer></script>
-  <script src="./surface.js?v=4" defer></script>
+  <script src="./intraday.js?v=12" defer></script>
+  <script src="./volatility.js?v=6" defer></script>
+  <script src="./surface.js?v=5" defer></script>
   <script src="./decisions.js?v=1" defer></script>
-  <script src="./app.js?v=12" defer></script>
+  <script src="./app.js?v=13" defer></script>
 </head>
 <body>
   <header class="top">
     <div class="shell top-inner">
-      <div class="brand"><span class="symbol">IM</span><div><h1>中证1000盘中看板</h1><p>天勤行情 · 交易时段约每 5 分钟发布</p></div></div>
+      <div class="brand"><span class="symbol">IM</span><div><h1>中证1000盘中看板</h1><p>交易时段约每 5 分钟发布</p></div></div>
       <div class="top-side">
         <div class="clock"><span id="mode" class="tag">连接中</span><time id="asof">—</time></div>
         <div class="theme-switch" id="theme-picker" role="group" aria-label="页面配色">
@@ -32,11 +32,11 @@
       <article><h2>主力 IM <span id="contract"></span></h2><strong id="last">—</strong><p id="day">—</p></article>
       <article><h2>5分钟持仓变化</h2><strong id="oi">—</strong><p id="oi-day">—</p></article>
       <article><h2>中证1000上涨占比</h2><strong id="width">—</strong><p id="width-count">—</p></article>
-      <article><h2>近月 MO ATM IV <span id="ov-iv-source" class="meta"></span></h2><strong id="iv">—</strong><p id="skew">—</p></article>
+      <article><h2>近月 MO ATM IV</h2><strong id="iv">—</strong><p id="skew">—</p></article>
     </section>
     <section id="ov-indicators" class="panel ov-indicators" aria-labelledby="ov-ind-title" hidden>
       <div class="heading ov-ind-heading">
-        <div><h2 id="ov-ind-title">MO 波动率指标</h2><p id="ov-ind-time" class="meta">OpenVLab</p></div>
+        <div><h2 id="ov-ind-title">MO 波动率指标</h2><p id="ov-ind-time" class="meta"></p></div>
         <label class="ov-ind-expiry">指标到期月 <select id="ov-ind-expiry" aria-label="波动率指标到期月"></select></label>
       </div>
       <dl class="ov-ind-grid">
@@ -125,7 +125,7 @@
       </section>
       <section id="mo-surface" class="panel mo-surface" hidden>
         <div class="heading mo-surface-heading">
-          <div><h2>MO 隐波曲面</h2><p class="meta" id="mo-surface-time">等待 OpenVLab 曲面</p></div>
+          <div><h2>MO 隐波曲面</h2><p class="meta" id="mo-surface-time">等待曲面数据</p></div>
           <div id="mo-replay" class="surface-replay" hidden>
             <div class="surface-replay-top">
               <output id="mo-replay-label" for="mo-replay-slider">实时曲面</output>
@@ -159,18 +159,19 @@
         </template>
       </section>
       <section class="panel">
-        <div class="heading"><h2>MO Gamma 结构</h2><div class="actions"><label for="expiry" class="sr-only">到期日</label><select id="expiry"></select><a id="ov-gex-link" href="https://www.openvlab.cn/volatility/analysis/IM" target="_blank" rel="noopener noreferrer">OpenVLab GEX 透镜 ↗</a></div></div>
+        <div class="heading"><h2>MO Gamma 结构</h2><div class="actions"><label for="expiry" class="sr-only">到期日</label><select id="expiry"></select></div></div>
         <div class="gamma-values"><div><span>净 GEX</span><b id="net">—</b></div><div><span>Gamma Flip</span><b id="flip">—</b></div><div><span>Call 墙</span><b id="call">—</b></div><div><span>Put 墙</span><b id="put">—</b></div></div>
         <canvas id="gamma" role="img" aria-label="按行权价画出的 Call 和 Put GEX"></canvas>
         <p id="gamma-note" class="caption">等待有效期权数据</p>
       </section>
       <section class="panel">
-        <div class="heading"><h2>MO 隐波期限结构</h2><span class="meta" id="iv-term-source">25Δ Skew · 相对 ATM</span></div>
+        <div class="heading"><h2>MO 隐波期限结构</h2><span class="meta">25Δ Skew · 相对 ATM</span></div>
         <canvas id="term" role="img" aria-label="MO ATM 隐含波动率期限结构"></canvas>
         <div class="scroll"><table><thead><tr><th>到期</th><th>ATM IV</th><th>Put Skew</th><th>Call Skew</th><th>Put–Call</th></tr></thead><tbody id="surface"></tbody></table></div>
       </section>
 
     </div>
   </main>
+  <footer class="shell demo-footer"><small>仅供个人学习 · Demo v1.0.0 · 风险自担</small></footer>
 </body>
 </html>

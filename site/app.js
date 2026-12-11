@@ -35,7 +35,7 @@ function table(id, rows, columns) {
   }));
 }
 function displayedSurface(v) {
-  return v.surface.some(row => row.atm != null) ? v.surface : openvlabVolatility.officialSurface(v);
+  return v.surface.some(row => row.atm != null) ? v.surface : volatilityIndicators.officialSurface(v);
 }
 function paint(v) {
   view = v;
@@ -61,9 +61,6 @@ function paint(v) {
   put("width", percent(b.up_share));
   put("width-count", b.count == null ? "等待成分数据" : "覆盖 " + b.count + " / " + b.expected);
   const nearTerm = surface.find(r => r.expiry === nearExpiry);
-  const useOpenVLab = surface.length > 0 && surface !== v.surface;
-  put("ov-iv-source", useOpenVLab ? "· OpenVLab" : "");
-  put("iv-term-source", useOpenVLab ? "OpenVLab · 25Δ Skew" : "25Δ Skew · 相对 ATM");
   put("iv", percent(nearTerm?.atm));
   put("skew", "25Δ Put–Call " + pp(nearTerm?.rr));
   put("state", s.label);
@@ -99,7 +96,7 @@ function paint(v) {
   gamma();
   intraday.update(v);
   term(surface);
-  openvlabVolatility.update(v);
+  volatilityIndicators.update(v);
   moSurface.update(v);
 }
 function canvas(id) {
@@ -139,7 +136,7 @@ function gamma() {
   if (g?.timestamp) details.push(clock(g.timestamp));
   if (g?.flip_status === "no_cross") details.push("指数现价 ±8% 内未翻转");
   if (g?.flip_status === "inputs") details.push("翻转估算缺少有效远期价或隐波");
-  put("gamma-note", g ? [g.source, ...details].join(" · ") : "等待有效 MO 期权链和中证1000现货");
+  put("gamma-note", g ? ["模型估算", ...details].join(" · ") : "等待有效 MO 期权链和中证1000现货");
   if (!g?.strikes.length) return empty(ctx,w,h,g ? "上游未提供行权价分布" : "等待行权价分布");
   const zero=(h-24)/2+5, scale=(zero-10)/Math.max(1,...g.strikes.flatMap(r=>[Math.abs(r.call),Math.abs(r.put)]));
   const step=(w-28)/g.strikes.length, bar=Math.max(1,Math.min(step*.32,11));
