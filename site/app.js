@@ -93,8 +93,8 @@ function paint(v) {
   const options = v.option_expiries.length ? v.option_expiries : [""];
   period.replaceChildren(...options.map(val => new Option(val || "暂无到期数据", val)));
   period.value = chosen ?? "";
-  intraday.update(v);
   gamma();
+  intraday.update(v);
   term(surface);
   openvlabVolatility.update(v);
   moSurface.update(v);
@@ -127,7 +127,8 @@ function empty(ctx, w, h, txt) {
   label(ctx, txt, Math.max(8, (w - ctx.measureText(txt).width) / 2), h / 2);
 }
 function gamma() {
-  const g = view.gex[$("expiry").value], {ctx,w,h}=canvas("gamma");
+  const expiry = $("expiry").value, g = view.gex[expiry], {ctx,w,h}=canvas("gamma");
+  intraday.setGamma(g, expiry);
   put("net",g ? signed(g.net/1e8," 亿",2) : "—",g?.net);
   ["flip","call","put"].forEach((id,i)=>put(id,fixed(g?.[["flip","call_wall","put_wall"][i]],0)));
   const details = ["人民币 / 指数变动 1%"];

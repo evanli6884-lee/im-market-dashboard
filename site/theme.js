@@ -8,7 +8,7 @@ const deskTheme = (() => {
   const colorNames = [
     "text", "dim", "blue", "amber", "up", "down", "iv", "prior", "forward", "oi-call", "oi-put",
     "grid-line", "cursor", "cursor-bg", "cursor-text", "axis-zero", "guide", "basis-a", "basis-b",
-    "basis-c", "basis-d", "tag-text"
+    "basis-c", "basis-d", "tag-text", "gex-call", "gex-put", "gex-flip"
   ];
   let palette;
 

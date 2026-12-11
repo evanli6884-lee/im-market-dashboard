@@ -24,6 +24,12 @@ const intraday = (() => {
   let timeWindow = null;
   let firstVisible = 0;
   let drag = null;
+  let gammaSnapshot;
+  let gammaExpiry;
+  const gammaControls = document.getElementById("price-gex");
+  const gammaButtons = [...gammaControls.querySelectorAll("button[data-gex-level]")];
+  const gammaFields = {call: "call_wall", put: "put_wall", flip: "flip"};
+  const enabledGamma = new Set(Object.keys(gammaFields));
   const axisZoom = new Map();
   const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
@@ -178,21 +184,85 @@ const intraday = (() => {
       const width = Math.ceil(ctx.measureText(mark.text).width) + 12;
       const boxEnd = w - 4, boxX = boxEnd - width;
       const elbow = Math.max(mark.x, boxX - 6);
-      ctx.setLineDash([4, 3]);
+      if (!mark.guide) ctx.setLineDash([4, 3]);
       line(ctx, mark.x, mark.y, elbow, mark.y, mark.color);
       ctx.setLineDash([]);
       if (Math.abs(center - mark.y) > 0.5) line(ctx, elbow, mark.y, boxX, center, mark.color);
       else line(ctx, elbow, mark.y, boxX, mark.y, mark.color);
       ctx.fillStyle = mark.color;
-      ctx.beginPath();
-      ctx.arc(mark.x, mark.y, 2.65, 0, Math.PI * 2);
-      ctx.fill();
+      if (!mark.guide) {
+        ctx.beginPath();
+        ctx.arc(mark.x, mark.y, 2.65, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.beginPath();
       ctx.roundRect(boxX, center - height / 2, width, height, 4);
       ctx.fill();
       label(ctx, mark.text, boxX + 6, center + 4, badgeInk(mark.color));
     });
     ctx.restore();
+  }
+
+  function displayGamma() {
+    put("price-gex-status", gammaSnapshot
+      ? "GEX 现货点位 · " + gammaExpiry.slice(5) + " 到期" +
+        (gammaSnapshot.timestamp ? " · " + clock(gammaSnapshot.timestamp) : "")
+      : "GEX 现货点位 · 暂无数据");
+    for (const button of gammaButtons) {
+      const name = button.dataset.gexLevel, point = gammaSnapshot?.[gammaFields[name]];
+      button.disabled = !Number.isFinite(point);
+      button.setAttribute("aria-pressed", !button.disabled && enabledGamma.has(name));
+      button.title = button.disabled
+        ? (name === "flip" && gammaSnapshot?.flip_status === "no_cross" ? "现价 ±8% 内未翻转" : "该点位暂不可用")
+        : button.textContent.trim() + " " + fixed(point, 0) + " 点";
+    }
+  }
+
+  function setGamma(snapshot, expiry) {
+    if (gammaSnapshot === snapshot && gammaExpiry === expiry) return;
+    gammaSnapshot = snapshot;
+    gammaExpiry = expiry;
+    displayGamma();
+    queueDraw();
+  }
+
+  gammaControls.addEventListener("click", event => {
+    const button = event.target.closest("button[data-gex-level]");
+    if (!button || button.disabled) return;
+    const name = button.dataset.gexLevel;
+    if (enabledGamma.has(name)) enabledGamma.delete(name);
+    else enabledGamma.add(name);
+    displayGamma();
+    queueDraw();
+  });
+
+  function gammaGuides(chart, levels, yPrice, top, bottom) {
+    const {ctx, left, right} = chart;
+    const inView = new Map();
+    const marks = levels.map(level => {
+      const y = yPrice(level.point);
+      const edge = y < top ? "↑ " : y > bottom ? "↓ " : "";
+      if (!edge) {
+        const pixel = Math.round(y);
+        const group = inView.get(pixel) ?? [];
+        group.push(level);
+        inView.set(pixel, group);
+      }
+      return {x: right, y: clamp(y, top, bottom), text: edge + fixed(level.point, 0),
+        color: level.color, guide: true};
+    });
+    ctx.save();
+    ctx.lineWidth = 1.2;
+    for (const [pixel, group] of inView) {
+      ctx.setLineDash(group.length === 1 ? [5, 4] : [5, group.length * 7 - 5]);
+      group.forEach((level, i) => {
+        ctx.lineDashOffset = -7 * i;
+        const y = clamp(pixel + .5, top, bottom);
+        line(ctx, left, y, right, y, level.color);
+      });
+    }
+    ctx.restore();
+    return marks;
   }
 
   function charts(idx) {
@@ -215,10 +285,15 @@ const intraday = (() => {
     const priceColor = color(delta < 0 ? "down" : "up");
 
     const {price: [priceTop, priceBottom], volume: [volTop, volBottom], oi: [oiTop, bottom]} = plotBands("candle", h);
+    const levels = [...enabledGamma].map(name => ({
+      point: gammaSnapshot?.[gammaFields[name]], color: color("gex-" + name)
+    })).filter(level => Number.isFinite(level.point));
     const prices = valid.flatMap(b => b.vwap == null ? [b.low, b.high] : [b.low, b.high, b.vwap]);
     prices.push(latestPrice);
+    prices.push(...levels.map(level => level.point));
     const [low, high] = extent(prices, 0.5);
     const yPrice = axis(chart, priceTop, priceBottom, low, high, 5, n => fixed(n, 1), "price");
+    const levelMarks = gammaGuides(chart, levels, yPrice, priceTop, priceBottom);
     const ivValues = visible.map(ts => ivPoints.get(ts));
     const ivValid = ivValues.filter(value => value != null);
     let ivY;
@@ -296,7 +371,7 @@ const intraday = (() => {
         priceMarks.push({x: x(i), y: ivY(ivValues[i]), text: fixed(ivValues[i], 2) + "%", color: color("iv")});
       }
     }
-    markLatest(chart, priceMarks, priceTop, priceBottom);
+    markLatest(chart, [...priceMarks, ...levelMarks], priceTop, priceBottom);
     if (oiMark) markLatest(chart, [oiMark], oiTop, bottom);
   }
 
@@ -622,5 +697,5 @@ const intraday = (() => {
       queueDraw();
     });
   }
-  return {update, draw};
+  return {update, draw, setGamma};
 })();
