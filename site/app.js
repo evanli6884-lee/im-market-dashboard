@@ -87,7 +87,8 @@ function paint(v) {
     signed(roll.next_delta, " 手", 0) + " ｜ 次减近 " + signed(roll.spread, " 点", 1) : "等待近月及次月同日数据");
   const widths = b.usable ? [b.up, b.flat, b.down] : [0, 0, 0];
   [...$("breadth-bar").children].forEach((el, index) => el.style.width = (b.usable ? widths[index] / b.count * 100 : 0) + "%");
-  put("breadth-note", b.usable ? "涨 " + b.up + " · 平 " + b.flat + " · 跌 " + b.down + " ｜ VWAP 上方 " + percent(b.above_share) : "公开版暂无成分股宽度数据");
+  put("breadth-note", b.usable ? "涨 " + b.up + " · 平 " + b.flat + " · 跌 " + b.down + " ｜ VWAP 上方 " + percent(b.above_share) : "用个人链接打开可查看市场宽度");
+  marketWidth.update(v);
   const chosen = v.option_expiries.includes(selection) ? selection : v.primary_expiry;
   const period = $("expiry");
   const options = v.option_expiries.length ? v.option_expiries : [""];
@@ -173,10 +174,13 @@ async function refresh(){
   const job=++requestNumber;
   try {
     const cacheKey = Math.floor(Date.now() / 60_000);
-    const response = await fetch("./snapshot.json?v=" + cacheKey, {cache: "no-store"});
+    const [response, personal] = await Promise.all([
+      fetch("./snapshot.json?v=" + cacheKey, {cache: "no-store"}),
+      personalMarket.load(cacheKey),
+    ]);
     if (!response.ok) throw Error("行情快照未发布");
     const value = await response.json();
-    if (job === requestNumber && (!view || Date.parse(value.asof) >= Date.parse(view.asof))) paint(value);
+    if (job === requestNumber && (!view || Date.parse(value.asof) >= Date.parse(view.asof))) paint({...value, ...personal});
   } catch {
     if(job===requestNumber){
       $("data-note").hidden=false;

@@ -1,9 +1,10 @@
 name: Publish IM market snapshot
-run-name: IM snapshot ${{ github.event.client_payload.asof }}
+run-name: IM ${{ github.event.client_payload.asof || 'refresh site' }}
 
 on:
   repository_dispatch:
     types: [im-market-snapshot]
+  workflow_dispatch:
 
 concurrency:
   group: github-pages
@@ -25,6 +26,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate and write snapshot
+        if: github.event_name == 'repository_dispatch'
         id: snapshot
         run: |
           python3 - <<'PY'
@@ -76,7 +78,16 @@ jobs:
               with open(os.environ["GITHUB_OUTPUT"], "a") as out:
                   print("history_asset=" + asset, file=out)
           PY
+      - name: Restore last published market snapshot
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          base="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}"
+          for file in snapshot.json five-day.json decision-history.json; do
+            curl --fail --silent --show-error --max-time 12 "$base/$file" --output "site/$file"
+          done
       - name: Update public decision history
+        if: github.event_name == 'repository_dispatch'
         run: python3 .github/scripts/decision_history.py
       - name: Include five-day chart history
         if: steps.snapshot.outputs.history_asset != ''
@@ -90,6 +101,26 @@ jobs:
           else
             rm -f site/five-day.json
             echo "::warning::Five-day chart history could not be downloaded"
+          fi
+      - name: Include encrypted personal market data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          asset=site/personal-market.bin
+          base="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}"
+          if ! gh release download personal-market --repo "$GITHUB_REPOSITORY" \
+            --pattern personal-market.bin --output "$asset"; then
+            curl --fail --silent --show-error --max-time 12 "$base/personal-market.bin" --output "$asset" || rm -f "$asset"
+          fi
+          if test -f "$asset"; then
+            python3 - <<'PY'
+          from pathlib import Path
+          p = Path("site/personal-market.bin")
+          data = p.read_bytes()
+          if not 33 < len(data) < 250_000 or data[:5] != b"IMMK1":
+              raise SystemExit("Invalid encrypted market payload")
+          PY
           fi
       - name: Configure Pages
         uses: actions/configure-pages@v5
