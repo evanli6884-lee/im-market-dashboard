@@ -4,15 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IM 盘中行情快照</title>
-  <link rel="stylesheet" href="./app.css?v=17">
+  <link rel="stylesheet" href="./app.css?v=18">
   <script src="./theme.js?v=3" defer></script>
-  <script src="./intraday.js?v=14" defer></script>
+  <script src="./intraday.js?v=15" defer></script>
   <script src="./volatility.js?v=6" defer></script>
   <script src="./surface.js?v=6" defer></script>
-  <script src="./decisions.js?v=1" defer></script>
+  <script src="./decisions.js?v=2" defer></script>
   <script src="./market_width.js?v=1" defer></script>
   <script src="./personal_market.js?v=1" defer></script>
-  <script src="./app.js?v=14" defer></script>
+  <script src="./app.js?v=15" defer></script>
 </head>
 <body>
   <header class="top">
@@ -98,6 +98,14 @@
       <section class="panel judgment">
         <div class="heading"><h2>盘中判断</h2><div class="judgment-meta"><time id="judgment-at" class="meta"></time><span class="tag" id="confidence">—</span></div></div>
         <strong class="state" id="state">—</strong>
+        <section id="judgment-context" class="judgment-context" aria-labelledby="judgment-context-title" hidden>
+          <div class="judgment-context-heading"><h3 id="judgment-context-title">分时段价格与持仓</h3><time id="judgment-context-at" class="meta"></time></div>
+          <div class="scroll"><table>
+            <thead><tr><th scope="col">区间</th><th scope="col">价格</th><th scope="col">持仓变化</th><th scope="col">状态</th></tr></thead>
+            <tbody id="judgment-windows"></tbody>
+          </table></div>
+          <p class="meta">分钟窗口扣除午休。日高取分钟收盘最高价。</p>
+        </section>
         <h3>盘面证据</h3><ul id="signals"></ul>
         <h3>需要核对</h3><ul id="risks"></ul>
         <div id="watch-box" hidden><h3>下一步观察</h3><p id="watch"></p></div>

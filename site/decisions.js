@@ -14,6 +14,36 @@ const decisionLog = (() => {
   let paged = false;
 
   const minute = entry => entry.asof.slice(0, 16);
+  const directions = /^(上涨|下跌)(增仓|减仓)$/;
+  const periodLabel = label => directions.test(label) ? "近 5 分钟 · " + label : label;
+  const windows = [["5", "近 5 分钟"], ["15", "近 15 分钟"], ["60", "近 60 分钟"],
+    ["open", "开盘首根以来"], ["high", "日高以来"]];
+
+  function showContext(context) {
+    const section = document.getElementById("judgment-context");
+    section.hidden = !context?.end;
+    if (section.hidden) return;
+    const last = document.getElementById("judgment-context-at");
+    last.dateTime = context.end;
+    last.textContent = "截至 " + clock(context.end);
+    const rows = windows.map(([key, label]) => {
+      const item = context.windows[key];
+      const move = item?.price_pct, change = item?.oi_delta;
+      const direction = move == null || change == null ? "—"
+        : (move > 0 ? "上涨" : move < 0 ? "下跌" : "价平") + (change > 0 ? "增仓" : change < 0 ? "减仓" : "仓平");
+      const digits = Math.abs(move) > 0 && Math.abs(move) < .01 ? 3 : 2;
+      return [label, [signed(move, "%", digits), move], [signed(change, " 手", 0), change], direction];
+    });
+    table("judgment-windows", rows, 4);
+    [...document.getElementById("judgment-windows").rows].forEach((row, i) => {
+      const [key] = windows[i];
+      const item = context.windows[key];
+      if (!item) return;
+      const start = clock(item.start);
+      row.title = start + "–" + clock(context.end) + (item.oi_pct == null ? "" : " · 持仓 " + signed(item.oi_pct, "%"));
+      row.cells[0].append(" ", Object.assign(document.createElement("small"), {textContent: start}));
+    });
+  }
 
   function build(entry, open) {
     const row = document.createElement("details");
@@ -25,7 +55,7 @@ const decisionLog = (() => {
     time.dateTime = entry.asof;
     time.textContent = entry.asof.slice(5, 10) + " " + entry.asof.slice(11, 16);
     const label = document.createElement("strong");
-    label.textContent = entry.label;
+    label.textContent = periodLabel(entry.label);
     const contract = document.createElement("span");
     contract.textContent = entry.symbol;
     header.append(time, label, contract);
@@ -114,7 +144,7 @@ const decisionLog = (() => {
   pane.addEventListener("scroll", () => {
     if (pane.scrollTop > 0 && pane.scrollHeight - pane.clientHeight - pane.scrollTop < 35) loadOlder();
   });
-  return {
+  return {periodLabel, showContext,
     update(view) {
       const section = document.getElementById("decision-history");
       section.hidden = view.mode === "demo";

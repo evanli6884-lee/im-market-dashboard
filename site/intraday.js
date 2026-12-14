@@ -674,6 +674,13 @@ const intraday = (() => {
       if (bar.ts.startsWith(day) && Number.isFinite(bar.oi)) minutes.set(holdingMinute(bar.ts), bar);
     }
     for (const window of oiLookbacks) {
+      const context = view.state?.context;
+      const reading = context?.windows[window];
+      if (reading) {
+        showHoldingChange("oi-change-" + window, reading.oi_delta,
+          clock(reading.start) + "–" + clock(context.end) + " · " + window + " 个交易分钟");
+        continue;
+      }
       const start = end == null ? null : minutes.get(end - window);
       const complete = start && Array.from({length: window}, (_, i) => end - i).every(i => minutes.has(i));
       const change = complete ? latest.oi - start.oi : null;

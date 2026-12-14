@@ -198,3 +198,11 @@ main.shell{padding-top:19px;padding-bottom:30px}.replay{background:var(--card-so
 #turnover-chart{height:202px;touch-action:pan-y}
 #turnover-chart:focus-visible{outline:1px solid var(--blue);outline-offset:2px}
 @media(max-width:420px){.market-bin-label{font-size:8px}.market-bin-stack{font-size:9px}.market-histogram{gap:1px}.sector-map{height:204px}}
+
+.judgment-context{margin:9px 0 12px;padding:8px 9px 7px;border:1px solid var(--border);border-radius:6px;background:var(--card-soft)}
+.judgment-context-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.judgment-context table{margin:3px 0 4px;font-variant-numeric:tabular-nums}
+.judgment-context :is(th,td){padding:5px 4px}
+.judgment-context td:first-child small{color:var(--dim);font-size:10px}
+.judgment-context td:last-child{font-weight:600}
+.judgment-context p{margin:0;font-size:11px}

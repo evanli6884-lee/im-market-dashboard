@@ -63,9 +63,11 @@ function paint(v) {
   const nearTerm = surface.find(r => r.expiry === nearExpiry);
   put("iv", percent(nearTerm?.atm));
   put("skew", "25Δ Put–Call " + pp(nearTerm?.rr));
-  put("state", s.label);
+  put("state", decisionLog.periodLabel(s.label));
+  decisionLog.showContext(s.context);
   put("confidence", "置信度 " + s.confidence);
-  list("signals", s.signals, "等待行情");
+  const signals = s.context?.windows?.["5"] ? s.signals.filter(signal => !signal.startsWith("近 5 分钟")) : s.signals;
+  list("signals", signals, "等待行情");
   list("risks", s.risks, "暂无新增风险信号");
   $("watch-box").hidden = !s.watch;
   put("watch", s.watch ?? "");
