@@ -6,7 +6,7 @@
   <title>IM 盘中行情快照</title>
   <link rel="stylesheet" href="./app.css?v=17">
   <script src="./theme.js?v=3" defer></script>
-  <script src="./intraday.js?v=13" defer></script>
+  <script src="./intraday.js?v=14" defer></script>
   <script src="./volatility.js?v=6" defer></script>
   <script src="./surface.js?v=5" defer></script>
   <script src="./decisions.js?v=1" defer></script>
@@ -53,11 +53,13 @@
       <section class="panel chart-panel">
         <div class="heading intraday-heading">
           <h2>IM 价格、成交量与持仓</h2>
-          <div id="chart-ranges" class="chart-controls" role="group" aria-label="图表时段">
+          <div id="chart-ranges" class="chart-controls" role="group" aria-label="图表时段和缩放">
             <button type="button" data-range="30" aria-pressed="false">30 分钟</button>
             <button type="button" data-range="60" aria-pressed="false">60 分钟</button>
             <button type="button" data-range="0" aria-pressed="true">全天</button>
             <button type="button" data-range="5d" aria-pressed="false">5 日</button>
+            <button type="button" data-zoom="-180" aria-label="放大时间轴" title="放大时间轴">＋</button>
+            <button type="button" data-zoom="180" aria-label="缩小时间轴" title="缩小时间轴">−</button>
             <button type="button" id="chart-reset" title="恢复两张图的时间窗口、价格位置和纵轴比例">复位</button>
           </div>
         </div>

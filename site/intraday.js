@@ -5,6 +5,7 @@ const intraday = (() => {
   const seriesColors = ["basis-a", "basis-b", "basis-c", "basis-d"];
   const minBasisSamples = 10;
   const plotLeft = 46, rightGutter = 57;
+  const openingSlots = 40, minimumSlots = 8, sessionSlots = 240;
   let allBars = new Map();
   let oiChanges = new Map();
   let oiMode = "total";
@@ -26,6 +27,7 @@ const intraday = (() => {
   let historyRetry = 0;
   let timeWindow = null;
   let firstVisible = 0;
+  let slotCount = openingSlots;
   let drag = null;
   let priceDomain;
   let pricePan;
@@ -45,9 +47,8 @@ const intraday = (() => {
     const left = plotLeft, right = Math.max(left + 1, width - rightGutter);
     const span = right - left;
     const dataRight = right - Math.min(span * 0.07, 40);
-    const step = Math.min(34, (dataRight - left) / Math.max(1, visible.length));
-    const start = dataRight - visible.length * step;
-    return {left, right, dataRight, start, step, x: index => start + (index + 0.5) * step};
+    const step = (dataRight - left) / slotCount;
+    return {left, right, dataRight, step, x: index => left + (index + 0.5) * step};
   }
 
   function plot(id) {
@@ -348,7 +349,6 @@ const intraday = (() => {
     })).filter(level => Number.isFinite(level.point));
     const prices = valid.flatMap(b => b.vwap == null ? [b.low, b.high] : [b.low, b.high, b.vwap]);
     prices.push(latestPrice);
-    prices.push(...levels.map(level => level.point));
     priceDomain = pricePan?.domain ?? extent(prices, 0.5);
     const [low, high] = priceDomain;
     const yPrice = axis(chart, priceTop, priceBottom, low, high, 5, n => fixed(n, 1), "price");
@@ -373,7 +373,7 @@ const intraday = (() => {
     line(ctx, left, priceBottom + 6, right, priceBottom + 6);
     line(ctx, left, volBottom + 5, right, volBottom + 5);
 
-    const barWidth = Math.max(1, Math.min(step * 0.65, 10));
+    const barWidth = Math.max(1, Math.min(step * 0.72, 32));
     clipPanel(chart, volTop, volBottom, () => {
       ctx.globalAlpha = 0.65;
       bars.forEach((bar, i) => {
@@ -575,8 +575,9 @@ const intraday = (() => {
   }
 
   function applyRange(immediate = true) {
-    const preset = typeof range === "number" && range > 0 ? range : timestamps.length;
-    const count = Math.min(timeWindow?.count ?? preset, timestamps.length);
+    const preset = typeof range === "number" && range > 0 ? range : Math.max(openingSlots, timestamps.length);
+    slotCount = timeWindow?.count ?? preset;
+    const count = Math.min(slotCount, timestamps.length);
     const lastStart = timestamps.length - count;
     const start = timeWindow?.first ? timestamps.findIndex(ts => ts >= timeWindow.first) : lastStart;
     firstVisible = start < 0 ? lastStart : Math.min(start, lastStart);
@@ -587,7 +588,7 @@ const intraday = (() => {
   }
 
   function showWindow(start, count) {
-    const lastStart = timestamps.length - count;
+    const lastStart = Math.max(0, timestamps.length - count);
     const index = clamp(Math.round(start), 0, lastStart);
     timeWindow = {count, first: index === lastStart ? null : timestamps[index]};
     applyRange(false);
@@ -595,9 +596,10 @@ const intraday = (() => {
 
   function zoomTime(delta, ratio) {
     if (!visible.length || !delta) return false;
-    const current = visible.length;
+    const current = slotCount;
     const desired = current * Math.exp(clamp(delta, -350, 350) * .0025);
-    const count = clamp(delta < 0 ? Math.floor(desired) : Math.ceil(desired), Math.min(8, timestamps.length), timestamps.length);
+    const count = clamp(delta < 0 ? Math.floor(desired) : Math.ceil(desired), minimumSlots,
+      Math.max(sessionSlots, timestamps.length));
     if (count === current) return false;
     showWindow(firstVisible + (current - count) * ratio, count);
     return true;
@@ -768,6 +770,9 @@ const intraday = (() => {
     if (lastView) update(lastView);
   });
   document.getElementById("chart-reset").addEventListener("click", resetChart);
+  for (const button of document.querySelectorAll("#chart-ranges button[data-zoom]")) {
+    button.addEventListener("click", () => zoomTime(Number(button.dataset.zoom), visible.length / slotCount / 2));
+  }
   oiToolbar.addEventListener("click", event => {
     const button = event.target.closest("button[data-oi-view]");
     if (!button || oiMode === button.dataset.oiView) return;
@@ -791,9 +796,10 @@ const intraday = (() => {
     }
     function aim(x, bounds) {
       if (!visible.length) return;
-      const index = clamp(Math.floor((x - bounds.start) / bounds.step), 0, visible.length - 1);
-      if (cursor !== visible[index]) {
-        cursor = visible[index];
+      const index = Math.floor((x - bounds.left) / bounds.step);
+      const timestamp = visible[index] ?? null;
+      if (cursor !== timestamp) {
+        cursor = timestamp;
         queueDraw();
       }
     }
@@ -802,7 +808,7 @@ const intraday = (() => {
       const point = pointer(event), bounds = plotBounds(element.clientWidth);
       if (point.x < bounds.left || point.x > bounds.right) return;
       const step = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1;
-      const ratio = clamp((point.x - bounds.start) / Math.max(1, bounds.dataRight - bounds.start), 0, 1);
+      const ratio = clamp((point.x - bounds.left) / (bounds.dataRight - bounds.left), 0, 1);
       event.preventDefault();
       if (zoomTime((event.deltaY || event.deltaX) * step, ratio)) aim(point.x, plotBounds(element.clientWidth));
     }, {passive: false});
@@ -819,7 +825,7 @@ const intraday = (() => {
           const displacement = Math.round((point.x - drag.x) / drag.step);
           if (displacement !== 0 || drag.moved) {
             drag.moved = true;
-            showWindow(Math.max(0, start) - displacement, Math.min(drag.count, timestamps.length));
+            showWindow(Math.max(0, start) - displacement, drag.count);
           }
           if (drag.price) {
             const dy = point.y - drag.price.y;
@@ -847,7 +853,7 @@ const intraday = (() => {
       if (axisName) {
         drag = {pointer: event.pointerId, axis: axisName, y: point.y, zoom: axisZoom.get(axisName) ?? 1};
       } else {
-        drag = {pointer: event.pointerId, x: point.x, count: visible.length, first: visible[0], step: bounds.step};
+        drag = {pointer: event.pointerId, x: point.x, count: slotCount, first: visible[0], step: bounds.step};
         if (id === "candle" && priceDomain) {
           const [top, bottom] = plotBands(id, element.clientHeight).price;
           if (point.y >= top && point.y <= bottom) {
