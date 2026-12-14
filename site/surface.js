@@ -12,6 +12,8 @@ const moSurface = (() => {
   const priceStrip = document.getElementById("mo-replay-price");
   const replayLabel = document.getElementById("mo-replay-label");
   const minute = value => value.slice(11, 16);
+  // The opening replay can carry a 100% placeholder at every strike.
+  const displayIv = value => Number.isFinite(value) && value > 0 && value < 100 ? value : null;
   let lastView, timeline = [], domains = new Map(), replayKey = "", chosenTime = null;
   let priorCurves = new Map(), baselineDay = null;
   let prices = [], pending = 0;
@@ -82,17 +84,18 @@ const moSurface = (() => {
     const padX = range * 0.035;
     const x = strike => xLeft + (xRight - xLeft) * (strike - minStrike + padX) / (range + 2 * padX);
     model.x = x;
-    const allIv = [...points.map(point => point.iv), ...baseline.map(point => point.prior_iv)].filter(value => value != null);
-    if (!allIv.length) return;
+    const currentIv = points.map(point => point.iv).filter(value => value != null);
+    const allIv = [...currentIv, ...baseline.map(point => point.prior_iv).filter(value => value != null)];
+    const hasScale = allIv.length > 0 || row.domain?.minIv != null;
 
     const maxOi = row.domain?.maxOi ?? Math.max(0, ...points.map(point => Math.max(point.call_oi ?? 0, point.put_oi ?? 0)));
     const bottom = h - 20, ivTop = 16, ivBottom = maxOi ? h - 77 : bottom;
-    const low = row.domain?.minIv ?? Math.min(...allIv);
-    const high = row.domain?.maxIv ?? Math.max(...allIv);
+    const low = hasScale ? row.domain?.minIv ?? Math.min(...allIv) : 0;
+    const high = hasScale ? row.domain?.maxIv ?? Math.max(...allIv) : 1;
     const pad = Math.max(0.15, (high - low) * 0.08);
     const y = value => ivBottom - (value - low + pad) * (ivBottom - ivTop) / (high - low + 2 * pad);
     labelAt(ctx, "隐波", 2, 11);
-    for (let i = 0; i < 4; i += 1) {
+    for (let i = 0; hasScale && i < 4; i += 1) {
       const value = low - pad + (high - low + 2 * pad) * i / 3;
       const py = y(value);
       line(ctx, xLeft, py, xRight, py, color("grid-line"));
@@ -128,6 +131,7 @@ const moSurface = (() => {
     }
     strokeCurve(ctx, baseline, "prior_iv", x, y, color("prior"), [4, 3]);
     strokeCurve(ctx, points, "iv", x, y, color("iv"), []);
+    if (!currentIv.length) labelAt(ctx, "该时刻暂无有效隐波", (xLeft + xRight) / 2, ivTop + 14, "center");
     const ticks = row.domain ? row.domain.ticks : [minStrike, points[Math.round((points.length - 1) / 2)].strike, maxStrike];
     for (const tick of new Set(ticks)) labelAt(ctx, fixed(tick, 0), x(tick), h - 4, "center");
 
@@ -200,7 +204,7 @@ const moSurface = (() => {
       priorCurves = new Map();
     }
     for (const row of surfaces) {
-      const points = row.points.filter(point => point.prior_iv != null)
+      const points = row.points.filter(point => displayIv(point.prior_iv) != null)
         .map(({strike, prior_iv}) => ({strike, prior_iv}));
       if (!priorCurves.has(row.exp) && points.length >= 2) {
         priorCurves.set(row.exp, {date: row.prior_date, points,
@@ -218,9 +222,10 @@ const moSurface = (() => {
       const allowed = bounds.get(exp);
       if (allowed && (strike < allowed[0] || strike > allowed[1])) return;
       group.strikes.add(strike);
-      if (iv != null) {
-        group.minIv = Math.min(group.minIv, iv);
-        group.maxIv = Math.max(group.maxIv, iv);
+      const valid = displayIv(iv);
+      if (valid != null) {
+        group.minIv = Math.min(group.minIv, valid);
+        group.maxIv = Math.max(group.maxIv, valid);
       }
       group.maxOi = Math.max(group.maxOi, call ?? 0, put ?? 0);
     }
@@ -241,18 +246,20 @@ const moSurface = (() => {
     domains = new Map();
     for (const [exp, group] of groups) {
       const strikes = Array.from(group.strikes).sort((a, b) => a - b);
-      if (strikes.length < 2 || !Number.isFinite(group.minIv)) continue;
+      if (strikes.length < 2) continue;
       const minStrike = strikes[0], maxStrike = strikes.at(-1);
-      domains.set(exp, {minStrike, maxStrike, minIv: group.minIv, maxIv: group.maxIv, maxOi: group.maxOi,
+      domains.set(exp, {minStrike, maxStrike,
+        minIv: Number.isFinite(group.minIv) ? group.minIv : null, maxIv: group.maxIv || null, maxOi: group.maxOi,
         ticks: [minStrike, strikes[Math.floor(strikes.length / 2)], maxStrike]});
     }
   }
 
-  function withPrior(row) {
+  function prepareRow(row) {
     const baseline = priorCurves.get(row.exp);
-    if (!baseline) return row;
-    return {...row, baseline: baseline.points, prior_date: baseline.date,
-      points: row.points.map(point => ({...point, prior_iv: baseline.atStrike.get(point.strike)}))};
+    return {...row, baseline: baseline?.points, prior_date: baseline?.date ?? row.prior_date,
+      atm: displayIv(row.atm), prior_atm: displayIv(row.prior_atm),
+      points: row.points.map(point => ({...point, iv: displayIv(point.iv),
+        prior_iv: displayIv(baseline ? baseline.atStrike.get(point.strike) : point.prior_iv)}))};
   }
 
   function replayRows(frame) {
@@ -266,7 +273,7 @@ const moSurface = (() => {
         .map(([strike, iv, call_oi, put_oi]) => ({strike, iv, call_oi, put_oi}));
       if (points.length < 2) return [];
       const atm = points[nearest(points, forward)].iv;
-      return [withPrior({exp, expiry: shell?.expiry ?? exp, days: shell?.days, forward, atm, points, domain, replay: true})];
+      return [prepareRow({exp, expiry: shell?.expiry ?? exp, days: shell?.days, forward, atm, points, domain, replay: true})];
     });
   }
 
@@ -326,7 +333,7 @@ const moSurface = (() => {
     const vendor = lastView.option_table;
     const live = (vendor?.surfaces ?? []).filter(row => row.points?.length);
     const frame = timeline.find(item => item[0] === chosenTime);
-    const surfaces = frame ? replayRows(frame) : live.map(row => withPrior({...row, domain: domains.get(row.exp)}));
+    const surfaces = frame ? replayRows(frame) : live.map(row => prepareRow({...row, domain: domains.get(row.exp)}));
     section.classList.toggle("surface-playing", Boolean(frame));
     document.getElementById("mo-replay-legend").textContent = frame ? "归档隐波" : "当日理论隐波";
     updateControls();
