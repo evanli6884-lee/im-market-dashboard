@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IM 盘中行情快照</title>
-  <link rel="stylesheet" href="./app.css?v=18">
+  <link rel="stylesheet" href="./app.css?v=20">
   <script src="./theme.js?v=3" defer></script>
   <script src="./intraday.js?v=15" defer></script>
   <script src="./volatility.js?v=6" defer></script>
@@ -110,14 +110,14 @@
         <h3>需要核对</h3><ul id="risks"></ul>
         <div id="watch-box" hidden><h3>下一步观察</h3><p id="watch"></p></div>
         <div id="model-box" hidden><h3>AI 解读 <time id="model-time"></time></h3><p id="model"></p></div>
-        <section id="decision-history" class="decision-history" aria-labelledby="decision-title" hidden>
-          <h3 id="decision-title">判断记录</h3>
+        <details id="decision-history" class="decision-history" aria-labelledby="decision-title" hidden>
+          <summary id="decision-title">判断记录</summary>
           <div id="decision-scroll" class="decision-scroll" role="region" aria-labelledby="decision-title" tabindex="0">
             <p id="decision-empty" class="meta">等待判断记录</p>
             <div id="decision-entries" class="decision-entries"></div>
             <button id="decision-more" type="button" hidden>查看更早记录</button>
           </div>
-        </section>
+        </details>
       </section>
       <section class="panel basis-panel">
         <div class="heading"><h2>IM 基差与移仓</h2><span class="meta" id="spot">中证1000现货 —</span></div>
