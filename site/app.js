@@ -3,6 +3,8 @@ const $ = id => document.getElementById(id);
 let view, requestNumber = 0, selection = null;
 const fixed = (n, places = 1) => n == null ? "—" : n.toLocaleString("zh-CN", {minimumFractionDigits: places, maximumFractionDigits: places});
 const signed = (n, unit = "", places = 2) => n == null ? "—" : (n > 0 ? "+" : "") + fixed(n, places) + unit;
+// Snapshots store futures minus spot, including the historical series.
+const displayBasis = value => value == null ? null : 0 - value;
 const pp = n => n == null ? "—" : signed(n * 100, " pp");
 const percent = n => n == null ? "—" : fixed(n * 100, 1) + "%";
 const clock = stamp => stamp?.slice(11, 16) ?? "—";
@@ -82,8 +84,8 @@ function paint(v) {
   }
   put("spot", "中证1000现货 " + fixed(v.spot));
   table("relative", v.relative.map(r => [r.product, r.symbol, [signed(r.return, "%"), r.return], [signed(r.vs_im, " pp"), r.vs_im]]), 4);
-  table("basis", v.basis.map(r => [r.symbol, r.fresh ? fixed(r.last) : "过期", signed(r.basis, " 点", 1),
-    (r.near_expiry && r.annualized != null ? "≈ " : "") + signed(r.annualized, "%"),
+  table("basis", v.basis.map(r => [r.symbol, r.fresh ? fixed(r.last) : "过期", signed(displayBasis(r.basis), " 点", 1),
+    (r.near_expiry && r.annualized != null ? "≈ " : "") + signed(displayBasis(r.annualized), "%"),
     r.fresh ? signed(r.oi_day, "", 0) : "—", percent(r.share), pp(r.share_change)]), 7);
   table("surface", surface.map(r => [r.expiry, percent(r.atm), pp(r.put_skew), pp(r.call_skew), pp(r.rr)]), 5);
   const roll = v.roll, positions = v.position_summary;
@@ -93,13 +95,13 @@ function paint(v) {
   const destinations = roll?.gains?.map(row => row.symbol + " " + signed(row.change, " 手", 0)).join(" / ");
   put("roll", roll ? (roll.possible ? "可能移仓 · " : "近次月变化 · ") + roll.near + " " +
     signed(roll.near_delta, " 手", 0) + " / " + (destinations || roll.next + " " + signed(roll.next_delta, " 手", 0)) +
-    " ｜ 次减近 " + signed(roll.spread, " 点", 1) : "等待近月及次月同日数据");
+    " ｜ 次月期货减近月 " + signed(roll.spread, " 点", 1) : "等待近月及次月同日数据");
   const fixedTerms = v.constant_basis ?? [];
-  put("constant-basis", "固定期限年化 · " + [30, 60, 90].map(days => {
+  put("constant-basis", "固定期限年化贴水率 · " + [30, 60, 90].map(days => {
     const row = fixedTerms.find(term => term.days === days);
-    return days + " 日 " + (row ? signed(row.annualized, "%") : "—");
+    return days + " 日 " + (row ? signed(displayBasis(row.annualized), "%") : "—");
   }).join(" / "));
-  $("constant-basis").title = fixedTerms.map(term => term.days + " 日 " + signed(term.basis, " 点", 1) +
+  $("constant-basis").title = fixedTerms.map(term => term.days + " 日 " + signed(displayBasis(term.basis), " 点", 1) +
     " · " + term.lower + " " + term.lower_expiry + " / " + term.upper + " " + term.upper_expiry).join(" ｜ ");
   const attribution = v.price_attribution ?? {};
   const vendorIv = v.option_table?.intraday_iv;
@@ -113,7 +115,10 @@ function paint(v) {
     const firstIv = ivByTime.get(row?.start), lastIv = ivByTime.get(row?.end);
     const ivChange = firstIv > 0 && firstIv < 100 && lastIv > 0 && lastIv < 100 ? lastIv - firstIv : null;
     return [row ? name + " " + clock(row.start) : name, ...["spot", "future", "basis", "main_oi", "total_oi"]
-      .map((field, i) => [signed(row?.[field], "", i < 3 ? 2 : 0), row?.[field]]), signed(ivChange, "", 2)];
+      .map((field, i) => {
+        const value = field === "basis" ? displayBasis(row?.basis) : row?.[field];
+        return [signed(value, "", i < 3 ? 2 : 0), value];
+      }), signed(ivChange, "", 2)];
   }), 7);
   const widths = b.usable ? [b.up, b.flat, b.down] : [0, 0, 0];
   [...$("breadth-bar").children].forEach((el, index) => el.style.width = (b.usable ? widths[index] / b.count * 100 : 0) + "%");

@@ -225,7 +225,7 @@ const intraday = (() => {
 
   function displayGamma() {
     const status = gammaBasis && gammaSnapshot
-      ? "GEX 折算 · " + gammaBasis.symbol + " · 基差 " + signed(gammaBasis.basis, " 点", 1) +
+      ? "GEX 折算 · " + gammaBasis.symbol + " · 基差 " + signed(displayBasis(gammaBasis.basis), " 点", 1) +
         " · " + clock(gammaBasis.timestamp)
       : gammaSnapshot ? "GEX 折算暂停 · 等待同日对齐基差" : "GEX 折算 · 暂无数据";
     put("price-gex-status", status);
@@ -437,7 +437,7 @@ const intraday = (() => {
     if (near && (!second || far)) {
       near.forEach((value, i) => {
         if (Number.isFinite(value) && (!second || Number.isFinite(far[i]))) {
-          samples.push(second ? difference(value, far[i]) : value);
+          samples.push(second ? difference(far[i], value) : displayBasis(value));
           dates.push(archive.dates[i]);
         }
       });
@@ -450,8 +450,8 @@ const intraday = (() => {
       valueAt(ts) {
         const a = first.points.get(ts);
         const b = second?.points.get(ts);
-        if (!second) return a;
-        return Number.isFinite(a) && Number.isFinite(b) ? difference(a, b) : null;
+        if (!second) return displayBasis(a);
+        return Number.isFinite(a) && Number.isFinite(b) ? difference(b, a) : null;
       },
       samples, dates,
     };
@@ -480,7 +480,7 @@ const intraday = (() => {
     const qualified = samples.length >= minBasisSamples;
     const bounds = qualified ? [.1, .5, .9].map(p => basisQuantile(samples, p)) : null;
     put("basis-mode", basis?.spread ? basis.label + " · 近月基差减远月基差" : basis
-      ? basis.label + " · 期货减现货" : "单选看基差 · 双选看两合约基差之差");
+      ? basis.label + " · 现货减期货" : "单选看基差 · 双选看两合约基差之差");
     const reference = $("basis-distribution");
     const note = bounds
       ? "历史收盘 P10–P90 " + signed(bounds[0], "", 1) + " 至 " + signed(bounds[2], " 点", 1) +
