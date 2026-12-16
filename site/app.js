@@ -59,7 +59,9 @@ function paint(v) {
   put("oi", signed(s.oi_5m, "%"), s.oi_5m);
   put("oi-day", "日增仓 " + signed(m?.oi_day, " 手", 0));
   put("width", percent(b.up_share));
-  put("width-count", b.count == null ? "等待成分数据" : "覆盖 " + b.count + " / " + b.expected);
+  put("width-count", b.count == null ? b.reason ?? "等待成分数据"
+    : [b.usable ? "参与判断" : b.reason ?? "等待更新", b.source, clock(b.timestamp),
+      b.count + " / " + b.expected].filter(Boolean).join(" · "));
   const nearTerm = surface.find(r => r.expiry === nearExpiry);
   put("iv", percent(nearTerm?.atm));
   put("skew", "25Δ Put–Call " + pp(nearTerm?.rr));
@@ -81,12 +83,38 @@ function paint(v) {
   put("spot", "中证1000现货 " + fixed(v.spot));
   table("relative", v.relative.map(r => [r.product, r.symbol, [signed(r.return, "%"), r.return], [signed(r.vs_im, " pp"), r.vs_im]]), 4);
   table("basis", v.basis.map(r => [r.symbol, r.fresh ? fixed(r.last) : "过期", signed(r.basis, " 点", 1),
-    signed(r.annualized, "%"), r.fresh ? signed(r.oi_day, "", 0) : "—", percent(r.share)]), 6);
+    (r.near_expiry && r.annualized != null ? "≈ " : "") + signed(r.annualized, "%"),
+    r.fresh ? signed(r.oi_day, "", 0) : "—", percent(r.share), pp(r.share_change)]), 7);
   table("surface", surface.map(r => [r.expiry, percent(r.atm), pp(r.put_skew), pp(r.call_skew), pp(r.rr)]), 5);
-  const roll = v.roll;
+  const roll = v.roll, positions = v.position_summary;
+  put("position-summary", positions?.total == null ? "等待四个合约同日持仓"
+    : "四合约 " + fixed(positions.total, 0) + " 手 · 较昨收 " + signed(positions.change, " 手", 0) +
+      (positions.delivery_week ? " · 交割周" : ""));
+  const destinations = roll?.gains?.map(row => row.symbol + " " + signed(row.change, " 手", 0)).join(" / ");
   put("roll", roll ? (roll.possible ? "可能移仓 · " : "近次月变化 · ") + roll.near + " " +
-    signed(roll.near_delta, " 手", 0) + " / " + roll.next + " " +
-    signed(roll.next_delta, " 手", 0) + " ｜ 次减近 " + signed(roll.spread, " 点", 1) : "等待近月及次月同日数据");
+    signed(roll.near_delta, " 手", 0) + " / " + (destinations || roll.next + " " + signed(roll.next_delta, " 手", 0)) +
+    " ｜ 次减近 " + signed(roll.spread, " 点", 1) : "等待近月及次月同日数据");
+  const fixedTerms = v.constant_basis ?? [];
+  put("constant-basis", "固定期限年化 · " + [30, 60, 90].map(days => {
+    const row = fixedTerms.find(term => term.days === days);
+    return days + " 日 " + (row ? signed(row.annualized, "%") : "—");
+  }).join(" / "));
+  $("constant-basis").title = fixedTerms.map(term => term.days + " 日 " + signed(term.basis, " 点", 1) +
+    " · " + term.lower + " " + term.lower_expiry + " / " + term.upper + " " + term.upper_expiry).join(" ｜ ");
+  const attribution = v.price_attribution ?? {};
+  const vendorIv = v.option_table?.intraday_iv;
+  const ivByTime = new Map(vendorIv && "IM" + vendorIv.exp.slice(2) === m?.symbol ? vendorIv.points : []);
+  put("attribution-time", (m?.symbol ?? "IM") + " · " + (s.context?.end
+    ? "截至 " + clock(s.context.end) : "等待对齐分钟行情"));
+  const attributionWindows = [["5", "5 分钟"], ["15", "15 分钟"], ["60", "60 分钟"],
+    ["open", "日内首分钟"], ["5d", "5 日"], ["20d", "20 日"]];
+  table("attribution", attributionWindows.map(([key, name]) => {
+    const row = attribution[key];
+    const firstIv = ivByTime.get(row?.start), lastIv = ivByTime.get(row?.end);
+    const ivChange = firstIv > 0 && firstIv < 100 && lastIv > 0 && lastIv < 100 ? lastIv - firstIv : null;
+    return [row ? name + " " + clock(row.start) : name, ...["spot", "future", "basis", "main_oi", "total_oi"]
+      .map((field, i) => [signed(row?.[field], "", i < 3 ? 2 : 0), row?.[field]]), signed(ivChange, "", 2)];
+  }), 7);
   const widths = b.usable ? [b.up, b.flat, b.down] : [0, 0, 0];
   [...$("breadth-bar").children].forEach((el, index) => el.style.width = (b.usable ? widths[index] / b.count * 100 : 0) + "%");
   put("breadth-note", b.usable ? "涨 " + b.up + " · 平 " + b.flat + " · 跌 " + b.down + " ｜ VWAP 上方 " + percent(b.above_share) : "用个人链接打开可查看市场宽度");
@@ -131,7 +159,7 @@ function empty(ctx, w, h, txt) {
 }
 function gamma() {
   const expiry = $("expiry").value, g = view.gex[expiry], {ctx,w,h}=canvas("gamma");
-  intraday.setGamma(g, expiry);
+  intraday.setGamma(g, expiry, view.gex_basis?.[expiry]);
   put("net",g ? signed(g.net/1e8," 亿",2) : "—",g?.net);
   ["flip","call","put"].forEach((id,i)=>put(id,fixed(g?.[["flip","call_wall","put_wall"][i]],0)));
   const details = ["人民币 / 指数变动 1%"];

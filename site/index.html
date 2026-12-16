@@ -6,13 +6,13 @@
   <title>IM 盘中行情快照</title>
   <link rel="stylesheet" href="./app.css?v=20">
   <script src="./theme.js?v=3" defer></script>
-  <script src="./intraday.js?v=15" defer></script>
-  <script src="./volatility.js?v=6" defer></script>
+  <script src="./intraday.js?v=23" defer></script>
+  <script src="./volatility.js?v=23" defer></script>
   <script src="./surface.js?v=6" defer></script>
   <script src="./decisions.js?v=2" defer></script>
   <script src="./market_width.js?v=1" defer></script>
   <script src="./personal_market.js?v=1" defer></script>
-  <script src="./app.js?v=15" defer></script>
+  <script src="./app.js?v=23" defer></script>
 </head>
 <body>
   <header class="top">
@@ -121,8 +121,19 @@
       </section>
       <section class="panel basis-panel">
         <div class="heading"><h2>IM 基差与移仓</h2><span class="meta" id="spot">中证1000现货 —</span></div>
-        <div class="scroll"><table><thead><tr><th>合约</th><th>最新价</th><th>基差</th><th>年化</th><th>日增仓</th><th>持仓占比</th></tr></thead><tbody id="basis"></tbody></table></div>
+        <div class="scroll"><table><thead><tr><th>合约</th><th>最新价</th><th title="期货减现货">基差</th><th title="简单日历日年化，≈ 表示距到期不足七个自然日">年化</th><th>日增仓</th><th>持仓占比</th><th>占比变化</th></tr></thead><tbody id="basis"></tbody></table></div>
+        <p id="position-summary" class="caption">等待四个合约同日持仓</p>
         <p id="roll" class="caption">等待近月及次月同日数据</p>
+        <details class="decision-history">
+          <summary>价格归因</summary>
+          <p id="constant-basis" class="meta"></p>
+          <p id="attribution-time" class="meta"></p>
+          <div class="scroll"><table>
+            <thead><tr><th>窗口</th><th>现货</th><th>期货</th><th>基差</th><th>主力持仓</th><th>四合约持仓</th><th>ATM IV</th></tr></thead>
+            <tbody id="attribution"></tbody>
+          </table></div>
+          <p class="meta">价格用点数，持仓用手数，IV 用百分点。期货变化＝现货变化＋基差变化。</p>
+        </details>
         <div class="basis-heading">
           <div><h3>盘中基差曲线</h3><span id="basis-mode" class="meta">单选看基差 · 双选看两合约基差之差</span></div>
           <div id="basis-contracts" class="chart-controls" role="group" aria-label="选择一到两个基差合约"></div>

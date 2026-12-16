@@ -6,6 +6,7 @@ const volatilityIndicators = (() => {
   let choice = "auto";
   let mainSymbol;
   let heldSnapshot = false;
+  let snapshotDay;
   const el = id => document.getElementById(id);
   const formatTime = value => value ? value.slice(0, 10) + " " + value.slice(11, 19) : "—";
 
@@ -16,7 +17,11 @@ const volatilityIndicators = (() => {
 
   function officialSurface(snapshot) {
     return (snapshot.option_table?.expiries ?? [])
-      .filter(item => recent(item.volatility?.fetched_at, Date.parse(snapshot.asof)))
+      .filter(item => {
+        const at = item.volatility?.asof;
+        return at?.slice(0, 10) === snapshot.asof.slice(0, 10) &&
+          (at.length === 10 ? snapshot.market_status === "closed" : recent(at, Date.parse(snapshot.asof)));
+      })
       .map(item => ({
         expiry: item.expiry,
         atm: item.volatility.atm_iv / 100,
@@ -64,13 +69,15 @@ const volatilityIndicators = (() => {
       ["iv-pct", "iv_percentile"], ["skew-pct", "skew_percentile"]]) {
       el("ov-ind-" + id).title = value[field] == null ? "" : formatTime(times[field] ?? value.fetched_at) + " 北京时间";
     }
+    const timeNote = atmDay && atmDay !== snapshotDay ? " · ATM 数据日 " + atmDay : "";
     el("ov-ind-time").textContent = "MO" + row.exp.slice(2) + " · " +
       (heldSnapshot || !recent(value.fetched_at) ? "最后有效读数 " : "读取 ") +
-      formatTime(value.fetched_at) + " 北京时间";
+      formatTime(value.fetched_at) + " 北京时间" + timeNote;
   }
 
   function updateIndicators(snapshot) {
     mainSymbol = snapshot.main?.symbol;
+    snapshotDay = snapshot.asof.slice(0, 10);
     heldSnapshot = !snapshot.eligible && Boolean(snapshot.main);
     indicatorRows = (snapshot.option_table?.expiries ?? []).filter(row => row.indicators);
     const panel = el("ov-indicators");
