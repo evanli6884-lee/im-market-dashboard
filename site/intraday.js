@@ -223,20 +223,37 @@ const intraday = (() => {
     ctx.restore();
   }
 
+  // Both timestamps in the published view use Beijing time.
+  function alignedBasis(snapshot, basis) {
+    if (!Number.isFinite(basis?.basis) || basis.fresh === false || !basis.symbol) return null;
+    const a = snapshot?.timestamp, b = basis.timestamp;
+    if (![a,b].every(t => typeof t === "string" && /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d/.test(t))) return null;
+    if (a.slice(0,10) !== b.slice(0,10)) return null;
+    const millis = t => Date.parse(t.replace(" ", "T").replace(/^(.*T[\d:.]+)$/, "$1+08:00"));
+    return Math.abs(millis(a) - millis(b)) <= 300000 ? basis : null;
+  }
+
+  function equivalentLevel(point, basis) {
+    if (!Number.isFinite(point) || point <= 0 || !Number.isFinite(basis?.basis)) return null;
+    const result = point + basis.basis;
+    return Number.isFinite(result) && result > 0 ? result : null;
+  }
+
   function displayGamma() {
     const status = gammaBasis && gammaSnapshot
-      ? "GEX 折算 · " + gammaBasis.symbol + " · 基差 " + signed(displayBasis(gammaBasis.basis), " 点", 1) +
+      ? "GEX 近似折算 · " + gammaBasis.symbol + " · 期货−现货 " + signed(gammaBasis.basis, " 点", 2) +
         " · " + clock(gammaBasis.timestamp)
-      : gammaSnapshot ? "GEX 折算暂停 · 等待同日对齐基差" : "GEX 折算 · 暂无数据";
+      : gammaSnapshot ? "GEX 折算暂停 · 等待同日有效基差（时差≤5分钟）" : "GEX 折算 · 暂无数据";
     put("price-gex-status", status);
     $("price-gex-status").title = gammaSnapshot?.timestamp
       ? "现货 GEX " + clock(gammaSnapshot.timestamp) + " · " + gammaExpiry + " 到期 · 近似折算" : "";
     for (const button of gammaButtons) {
       const name = button.dataset.gexLevel, point = gammaSnapshot?.[gammaFields[name]];
-      button.disabled = !gammaBasis || !Number.isFinite(point);
+      const equivalent = equivalentLevel(point, gammaBasis);
+      button.disabled = equivalent == null;
       button.setAttribute("aria-pressed", !button.disabled && enabledGamma.has(name));
-      button.title = Number.isFinite(point) ? "原始现货 " + fixed(point, 1) + " 点" +
-        (gammaBasis ? " · 折算期货 " + fixed(point + gammaBasis.basis, 1) + " 点" : "")
+      button.title = Number.isFinite(point) && point > 0 ? "原始现货 " + fixed(point, 1) + " 点" +
+        (equivalent != null ? " · 折算期货 " + fixed(equivalent, 1) + " 点" : "")
         : name === "flip" && gammaSnapshot?.flip_status === "no_cross" ? "现价 ±8% 内未翻转" : "该点位暂不可用";
     }
   }
@@ -245,7 +262,7 @@ const intraday = (() => {
     if (gammaSnapshot === snapshot && gammaExpiry === expiry && gammaBasis === basis) return;
     gammaSnapshot = snapshot;
     gammaExpiry = expiry;
-    gammaBasis = basis;
+    gammaBasis = alignedBasis(snapshot, basis);
     displayGamma();
     queueDraw();
   }
@@ -350,7 +367,7 @@ const intraday = (() => {
     const priceColor = color(delta < 0 ? "down" : "up");
 
     const levels = [...enabledGamma].map(name => ({
-      point: gammaBasis ? gammaSnapshot?.[gammaFields[name]] + gammaBasis.basis : null, color: color("gex-" + name)
+      point: equivalentLevel(gammaSnapshot?.[gammaFields[name]], gammaBasis), color: color("gex-" + name)
     })).filter(level => Number.isFinite(level.point));
     const prices = valid.flatMap(b => b.vwap == null ? [b.low, b.high] : [b.low, b.high, b.vwap]);
     prices.push(latestPrice);
