@@ -1,0 +1,12 @@
+const assert = require('node:assert/strict');
+const src = require('node:fs').readFileSync('site/intraday.js','utf8');
+const {alignedBasis, equivalentLevel} = Function(src.slice(src.indexOf('function alignedBasis'), src.indexOf('function displayGamma')) + 'return {alignedBasis, equivalentLevel}')();
+const snapshot = {timestamp:'2026-12-15 14:55:00'};
+const b = {symbol:'IM2703', timestamp:'2026-12-15T15:00:00+08:00', basis:-164.41};
+assert.equal(alignedBasis(snapshot,b),b);
+assert.equal(equivalentLevel(6195.61,b).toFixed(2),'6031.20');
+assert.equal(equivalentLevel(6200,b),6035.59);
+for(const point of [null,undefined,NaN,0,'6200',Infinity]) assert.equal(equivalentLevel(point,{basis:10}),null);
+for(const patch of [{timestamp:'2026-12-14 14:55:00'},{timestamp:'2026-12-15 15:00:01'},{timestamp:null},{basis:null},{fresh:false},{symbol:''}]) assert.equal(alignedBasis(snapshot,{...b,...patch}),null);
+assert.equal(alignedBasis(null,b),null);
+assert.equal(equivalentLevel(6200,null),null);
